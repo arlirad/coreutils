@@ -94,6 +94,18 @@ static int write_text(const char* path, const char* text) {
     return close(fd);
 }
 
+static int is_regular_file(const char* path) {
+    struct stat info;
+
+    return lstat(path, &info) == 0 && S_ISREG(info.st_mode);
+}
+
+static int is_absent(const char* path) {
+    struct stat info;
+
+    return lstat(path, &info) != 0 && errno == ENOENT;
+}
+
 static int file_equals(const char* path, const char* expected) {
     char buffer[4096];
 
@@ -272,8 +284,18 @@ static int cross_device_checks(const char* root, const char* text) {
             break;
         }
 
-        if (file_equals(shm_destination, text) == 0) {
-            printf("%s: destination content changed\n", cases[i].name);
+        /* The EXDEV fallback stages the copy, so a failed close must leave the
+           old destination untouched and the source in place. */
+        if (!is_regular_file(input_path)) {
+            printf("%s: source was removed\n", cases[i].name);
+
+            status = 1;
+
+            break;
+        }
+
+        if (!is_absent(shm_destination)) {
+            printf("%s: destination was created\n", cases[i].name);
 
             status = 1;
 

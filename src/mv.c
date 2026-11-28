@@ -4,8 +4,12 @@
 
 #include <fcntl.h>
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+#define TEMPORARY_ATTEMPTS 100
 
 static char* child_path(const char* parent, const char* name) {
     size_t parent_len = strlen(parent);
@@ -40,13 +44,42 @@ static const char* base_name(const char* path) {
     return end;
 }
 
-/* Replace the destination entry itself, as rename() does, instead of writing
-   through whatever lives at that name; a missing destination is fine. */
-static int remove_destination(const char* destination) {
-    if (unlink(destination) == 0 || errno == ENOENT)
+/* Stage the new entry next to the destination so rename() can replace the
+   old one atomically.  The suffix is unique per process and attempt, and a
+   leading dot keeps a stale file out of ordinary directory listings. */
+static char* temporary_path(const char* destination, unsigned int attempt) {
+    const char* name = base_name(destination);
+
+    size_t prefix = (size_t) (name - destination);
+    char   suffix[48];
+
+    int length = snprintf(suffix, sizeof suffix, ".mv-%ld-%u", (long) getpid(), attempt);
+
+    if (length < 0 || (size_t) length >= sizeof suffix)
         return 0;
 
-    return cu_error("mv", destination);
+    char* result = malloc(prefix + (size_t) length + 1);
+    if (result == 0)
+        return 0;
+
+    memcpy(result, destination, prefix);
+    memcpy(result + prefix, suffix, (size_t) length + 1);
+
+    return result;
+}
+
+/* Replace the destination entry itself, as rename() does, instead of writing
+   through whatever lives at that name.  A failed rename must not leave the
+   staged entry behind. */
+static int commit_temporary(const char* temporary, const char* destination) {
+    if (rename(temporary, destination) == 0)
+        return 0;
+
+    int status = cu_error("mv", destination);
+
+    (void) unlink(temporary);
+
+    return status;
 }
 
 static int copy_file(const char* source, const char* destination, mode_t mode) {
@@ -54,20 +87,36 @@ static int copy_file(const char* source, const char* destination, mode_t mode) {
     if (input < 0)
         return cu_error("mv", source);
 
-    if (remove_destination(destination) != 0) {
-        /* The destination failure is the primary error; the doomed input
-         * close is legitimately ignorable. */
-        close(input);
+    char* temporary = 0;
 
-        return 1;
+    int output = -1;
+
+    for (unsigned int attempt = 0; attempt < TEMPORARY_ATTEMPTS; ++attempt) {
+        temporary = temporary_path(destination, attempt);
+        if (temporary == 0) {
+            close(input);
+
+            return cu_error("mv", "out of memory");
+        }
+
+        output = open(temporary, O_WRONLY | O_CREAT | O_EXCL, mode);
+        if (output >= 0)
+            break;
+
+        int error = errno;
+
+        free(temporary);
+
+        temporary = 0;
+
+        if (error != EEXIST) {
+            close(input);
+
+            return cu_error("mv", destination);
+        }
     }
 
-    /* O_EXCL after the unlink refuses to follow a destination symlink created
-       in between, keeping the EXDEV fallback equivalent to rename(). */
-    int output = open(destination, O_WRONLY | O_CREAT | O_EXCL, mode);
     if (output < 0) {
-        /* The destination failure is the primary error; the doomed input
-         * close is legitimately ignorable. */
         close(input);
 
         return cu_error("mv", destination);
@@ -93,11 +142,21 @@ static int copy_file(const char* source, const char* destination, mode_t mode) {
     if (status == 0 && fchmod(output, mode) < 0)
         status = cu_error("mv", destination);
 
+    if (status == 0 && fsync(output) < 0)
+        status = cu_error("mv", destination);
+
     if (cu_close(input, "mv", source) != 0)
         status = 1;
 
     if (cu_close(output, "mv", destination) != 0)
         status = 1;
+
+    if (status == 0)
+        status = commit_temporary(temporary, destination);
+    else
+        (void) unlink(temporary);
+
+    free(temporary);
 
     return status;
 }
@@ -121,21 +180,44 @@ static int copy_symlink(const char* source, const char* destination) {
         if ((size_t) count < capacity) {
             target[count] = '\0';
 
-            if (remove_destination(destination) != 0) {
-                free(target);
+            char* temporary = 0;
 
-                return 1;
+            for (unsigned int attempt = 0; attempt < TEMPORARY_ATTEMPTS; ++attempt) {
+                temporary = temporary_path(destination, attempt);
+                if (temporary == 0) {
+                    free(target);
+
+                    return cu_error("mv", "out of memory");
+                }
+
+                if (symlink(target, temporary) == 0)
+                    break;
+
+                int error = errno;
+
+                free(temporary);
+
+                temporary = 0;
+
+                if (error != EEXIST) {
+                    free(target);
+
+                    return cu_error("mv", destination);
+                }
             }
 
-            if (symlink(target, destination) == 0) {
+            if (temporary == 0) {
                 free(target);
 
-                return 0;
+                return cu_error("mv", destination);
             }
 
+            int status = commit_temporary(temporary, destination);
+
+            free(temporary);
             free(target);
 
-            return cu_error("mv", destination);
+            return status;
         }
 
         if (capacity >= PATH_MAX) {
