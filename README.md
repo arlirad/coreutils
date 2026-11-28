@@ -53,5 +53,5 @@ no PAM, shadow, crypt, networking, or password backend: only the `x`
 convention (and an empty, explicitly passwordless field) is accepted; other
 password fields are rejected clearly.
 
-See [`../../docs/userspace/coreutils.md`](../../docs/userspace/coreutils.md)
+See [`../../docs/3/coreutils.md`](../../docs/3/coreutils.md)
 for the complete command reference.
