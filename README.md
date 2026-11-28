@@ -53,5 +53,4 @@ no PAM, shadow, crypt, networking, or password backend: only the `x`
 convention (and an empty, explicitly passwordless field) is accepted; other
 password fields are rejected clearly.
 
-See [`../../docs/1/coreutils.md`](../../docs/1/coreutils.md)
-for the complete command reference.
+See [`../../docs/1/`](../../docs/1/) for the section 1 command reference.
