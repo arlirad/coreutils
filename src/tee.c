@@ -39,6 +39,9 @@ int main(int argc, char** argv) {
         return cu_error("tee", "too many output files");
 
     int fds[32];
+
+    const char* names[32];
+
     int count  = 0;
     int status = 0;
 
@@ -52,7 +55,10 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        fds[count++] = fd;
+        fds[count]   = fd;
+        names[count] = argv[i];
+
+        ++count;
     }
 
     char buffer[4096];
@@ -78,7 +84,7 @@ int main(int argc, char** argv) {
     }
 
     for (int i = 0; i < count; ++i) {
-        close(fds[i]);
+        status |= cu_close(fds[i], "tee", names[i]);
     }
 
     return status;
