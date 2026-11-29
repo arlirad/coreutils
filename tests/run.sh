@@ -527,6 +527,33 @@ for target_length in 255 256 300 4095; do
     grep -qF " -> $long_target" "$out/host/ls_long_target_$target_length.out"
 done
 
+# readlink must print complete targets up to PATH_MAX - 1 and reject anything
+# beyond its documented 4 * PATH_MAX cap instead of printing a prefix.
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
+    "$root/utils/coreutils/src/readlink.c" -o "$out/host/readlink"
+ln -s coreutils_a "$long_path_root/readlink_short"
+printf 'coreutils_a\n' >"$out/host/readlink_short.expected"
+"$out/host/readlink" "$long_path_root/readlink_short" >"$out/host/readlink_short.out"
+cmp "$out/host/readlink_short.expected" "$out/host/readlink_short.out"
+for target_length in 300 4095; do
+    long_target=$(repeat_character r "$target_length")
+    long_link="$long_path_root/readlink-$target_length"
+    ln -s "$long_target" "$long_link"
+    printf '%s\n' "$long_target" >"$out/host/readlink_$target_length.expected"
+    "$out/host/readlink" "$long_link" >"$out/host/readlink_$target_length.out"
+    cmp "$out/host/readlink_$target_length.expected" "$out/host/readlink_$target_length.out"
+done
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
+    -Dmain=cu_readlink_main -Dreadlink=readlink_test_readlink \
+    -Dwrite=readlink_test_write -c "$root/utils/coreutils/src/readlink.c" \
+    -o "$out/host/readlink_target_readlink.o"
+$clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/readlink_target_test.c" \
+    "$out/host/readlink_target_readlink.o" -o "$out/host/readlink_target_test"
+"$out/host/readlink_target_test"
+
 # ls hides dot entries by default; -a adds . and .., -A adds dotfiles only.
 hidden_dir="$out/host/ls_hidden"
 mkdir -p "$hidden_dir"

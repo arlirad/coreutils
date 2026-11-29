@@ -952,11 +952,25 @@ static int ln_checks(void) {
     char* readlink_dir_link[] = {"readlink", "/tmp/coreutils_ln_dir/coreutils_a", NULL};
     char* readlink_dir_symbolic[] = {"readlink", "/tmp/coreutils_ln_linkdir/coreutils_a",
                                      NULL};
+    char* readlink_long[]         = {"readlink", "/tmp/coreutils_readlink_long", NULL};
+
+    char readlink_long_target[301];
+    char readlink_long_expected[302];
+
+    memset(readlink_long_target, 'r', sizeof readlink_long_target - 1);
+
+    readlink_long_target[sizeof readlink_long_target - 1] = '\0';
+
+    memcpy(readlink_long_expected, readlink_long_target, sizeof readlink_long_target - 1);
+
+    readlink_long_expected[sizeof readlink_long_target - 1] = '\n';
+    readlink_long_expected[sizeof readlink_long_target]     = '\0';
 
     (void) unlink("/tmp/coreutils_hard");
     (void) unlink("/tmp/coreutils_link");
     (void) unlink("/tmp/coreutils_symlink_long");
     (void) unlink("/tmp/coreutils_symlink_missing");
+    (void) unlink("/tmp/coreutils_readlink_long");
     (void) unlink("/tmp/coreutils_ln_dir/coreutils_a");
     (void) unlink("/tmp/coreutils_ln_dir/coreutils_b");
     (void) unlink("/tmp/coreutils_ln_linkdir/coreutils_a");
@@ -964,7 +978,8 @@ static int ln_checks(void) {
     (void) rmdir("/tmp/coreutils_ln_linkdir");
 
     if (mkdir("/tmp/coreutils_ln_dir", 0777) != 0 ||
-        mkdir("/tmp/coreutils_ln_linkdir", 0777) != 0)
+        mkdir("/tmp/coreutils_ln_linkdir", 0777) != 0 ||
+        symlink(readlink_long_target, "/tmp/coreutils_readlink_long") != 0)
         return fail("ln directory fixture setup");
 
     int status = 0;
@@ -980,6 +995,8 @@ static int ln_checks(void) {
         check("ln symbolic", ln_symbolic, NULL, 0, NULL, 0) != 0 ||
         !is_symlink("/tmp/coreutils_link") ||
         check("readlink", readlink_link, NULL, 0, "coreutils_a\n", 1) != 0 ||
+        check("readlink 300 byte target", readlink_long, NULL, 0, readlink_long_expected,
+              1) != 0 ||
         check("ln -sf symbolic", ln_force_symbolic, NULL, 0, NULL, 0) != 0 ||
         !is_symlink("/tmp/coreutils_link") ||
         check("readlink replaced symlink", readlink_link, NULL, 0, "/tmp/coreutils_a\n",
@@ -1016,6 +1033,7 @@ static int ln_checks(void) {
     (void) unlink("/tmp/coreutils_hard");
     (void) unlink("/tmp/coreutils_symlink_long");
     (void) unlink("/tmp/coreutils_symlink_missing");
+    (void) unlink("/tmp/coreutils_readlink_long");
     (void) unlink("/tmp/coreutils_ln_dir/coreutils_a");
     (void) unlink("/tmp/coreutils_ln_dir/coreutils_b");
     (void) unlink("/tmp/coreutils_ln_linkdir/coreutils_a");
