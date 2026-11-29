@@ -278,6 +278,49 @@ for cut_delimiter_value in '::' 'ab' '' "$(printf '\303\251')"; do
     grep -qF 'cut: the delimiter must be a single character' "$out/host/cut_bad.err"
 done
 
+# cut -f accepts field numbers above the old fixed limit of 64.  Build a
+# 1000-field line once and select from it at several points, including field
+# 65 alone (the regression) and a range that crosses 64.
+cut_wide=$out/host/cut_wide
+cut_field=1
+: >"$cut_wide.in"
+while [ "$cut_field" -le 1000 ]; do
+    if [ "$cut_field" -gt 1 ]; then
+        printf ':' >>"$cut_wide.in"
+    fi
+    printf '%s' "$cut_field" >>"$cut_wide.in"
+    cut_field=$((cut_field + 1))
+done
+printf '\n' >>"$cut_wide.in"
+"$out/host/cut" -d ':' -f 100 <"$cut_wide.in" >"$cut_wide.100.out"
+printf '100\n' >"$cut_wide.100.expected"
+cmp "$cut_wide.100.expected" "$cut_wide.100.out"
+"$out/host/cut" -d ':' -f 1000 <"$cut_wide.in" >"$cut_wide.1000.out"
+printf '1000\n' >"$cut_wide.1000.expected"
+cmp "$cut_wide.1000.expected" "$cut_wide.1000.out"
+"$out/host/cut" -d ':' -f 65 <"$cut_wide.in" >"$cut_wide.65.out"
+printf '65\n' >"$cut_wide.65.expected"
+cmp "$cut_wide.65.expected" "$cut_wide.65.out"
+"$out/host/cut" -d ':' -f 63-66 <"$cut_wide.in" >"$cut_wide.cross.out"
+printf '63:64:65:66\n' >"$cut_wide.cross.expected"
+cmp "$cut_wide.cross.expected" "$cut_wide.cross.out"
+"$out/host/cut" -d ':' -f 1-1000 <"$cut_wide.in" >"$cut_wide.all.out"
+cmp "$cut_wide.in" "$cut_wide.all.out"
+printf 'one:two:three:four:five\n' |
+    "$out/host/cut" -d ':' -f 1,3,5 >"$cut_wide.list.out"
+printf 'one:three:five\n' >"$cut_wide.list.expected"
+cmp "$cut_wide.list.expected" "$cut_wide.list.out"
+if "$out/host/cut" -d ':' -f 999999999999999999999999 <"$cut_wide.in" \
+    >"$cut_wide.large.out" 2>"$cut_wide.large.err"; then
+    echo "cut accepted a field number that overflows" >&2
+    exit 1
+else
+    status=$?
+fi
+test "$status" -eq 2
+test ! -s "$cut_wide.large.out"
+grep -qF 'cut: field number is too large' "$cut_wide.large.err"
+
 # close() failure injection: link each tool with its main renamed and fail a
 # chosen close() call through the linker's --wrap hook.
 close_host_flags="-std=c11 -Wall -Wextra -Werror -Wno-unused-function \

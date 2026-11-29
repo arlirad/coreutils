@@ -1,15 +1,194 @@
 #include "common.h"
 
 #include <fcntl.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define CUT_MAX_FIELD 64
+#define CUT_LIST_OK 0
+#define CUT_LIST_INVALID (-1)
+#define CUT_LIST_TOO_LARGE (-2)
+#define CUT_LIST_OUT_OF_MEMORY (-3)
 
-static int selected[CUT_MAX_FIELD + 1];
+typedef struct {
+    unsigned long first;
+    unsigned long last;
+} cut_range;
 
-static int selected_field(unsigned long field) {
-    return field <= CUT_MAX_FIELD && selected[field];
+typedef struct {
+    cut_range* ranges;
+    size_t     count;
+    size_t     capacity;
+} cut_selection;
+
+static void cut_selection_init(cut_selection* selection) {
+    selection->ranges   = 0;
+    selection->count    = 0;
+    selection->capacity = 0;
+}
+
+static void cut_selection_destroy(cut_selection* selection) {
+    free(selection->ranges);
+    cut_selection_init(selection);
+}
+
+static int cut_selection_add(cut_selection* selection, unsigned long first,
+                             unsigned long last) {
+    if (selection->count == selection->capacity) {
+        size_t next_capacity = selection->capacity == 0 ? 8 : selection->capacity * 2;
+
+        cut_range* grown =
+            realloc(selection->ranges, next_capacity * sizeof *selection->ranges);
+        if (grown == 0)
+            return -1;
+
+        selection->ranges   = grown;
+        selection->capacity = next_capacity;
+    }
+
+    selection->ranges[selection->count].first = first;
+    selection->ranges[selection->count].last  = last;
+
+    ++selection->count;
+
+    return 0;
+}
+
+static int cut_range_compare(const void* left, const void* right) {
+    const cut_range* first  = (const cut_range*) left;
+    const cut_range* second = (const cut_range*) right;
+
+    if (first->first != second->first)
+        return first->first < second->first ? -1 : 1;
+
+    if (first->last != second->last)
+        return first->last < second->last ? -1 : 1;
+
+    return 0;
+}
+
+static void cut_selection_normalize(cut_selection* selection) {
+    if (selection->count == 0)
+        return;
+
+    qsort(selection->ranges, selection->count, sizeof *selection->ranges,
+          cut_range_compare);
+
+    size_t merged = 1;
+
+    for (size_t index = 1; index < selection->count; ++index) {
+        cut_range* previous = &selection->ranges[merged - 1];
+        cut_range* current  = &selection->ranges[index];
+
+        if (current->first <= previous->last) {
+            if (current->last > previous->last)
+                previous->last = current->last;
+        }
+        else {
+            selection->ranges[merged] = *current;
+
+            ++merged;
+        }
+    }
+
+    selection->count = merged;
+}
+
+static int cut_field_selected(const cut_selection* selection, size_t* cursor,
+                              unsigned long field) {
+    while (*cursor < selection->count && field > selection->ranges[*cursor].last) {
+        ++*cursor;
+    }
+
+    return *cursor < selection->count && field >= selection->ranges[*cursor].first;
+}
+
+static int cut_parse_number(const char* text, char** end, unsigned long* value) {
+    errno  = 0;
+    *value = strtoul(text, end, 10);
+
+    if (*end == text)
+        return CUT_LIST_INVALID;
+
+    if (errno == ERANGE)
+        return CUT_LIST_TOO_LARGE;
+
+    return CUT_LIST_OK;
+}
+
+static int cut_field_list(const char* list, cut_selection* selection) {
+    const char* cursor = list;
+
+    if (*cursor == '\0')
+        return CUT_LIST_INVALID;
+
+    for (;;) {
+        const char* item = cursor;
+        char*       end;
+
+        unsigned long first;
+        unsigned long last;
+
+        if (*item == '-') {
+            int status = cut_parse_number(item + 1, &end, &last);
+            if (status != CUT_LIST_OK)
+                return status;
+
+            if (last == 0)
+                return CUT_LIST_INVALID;
+
+            first = 1;
+        }
+        else {
+            int status = cut_parse_number(item, &end, &first);
+            if (status != CUT_LIST_OK)
+                return status;
+
+            if (first == 0)
+                return CUT_LIST_INVALID;
+
+            last = first;
+
+            if (*end == '-') {
+                if (end[1] == '\0' || end[1] == ',') {
+                    last = ULONG_MAX;
+
+                    ++end;
+                }
+                else {
+                    char* range_end;
+
+                    status = cut_parse_number(end + 1, &range_end, &last);
+                    if (status != CUT_LIST_OK)
+                        return status;
+
+                    if (last == 0)
+                        return CUT_LIST_INVALID;
+
+                    end = range_end;
+                }
+            }
+        }
+
+        if (first > last)
+            return CUT_LIST_INVALID;
+
+        if (cut_selection_add(selection, first, last) != 0)
+            return CUT_LIST_OUT_OF_MEMORY;
+
+        if (*end == '\0')
+            break;
+
+        if (*end != ',')
+            return CUT_LIST_INVALID;
+
+        cursor = end + 1;
+
+        if (*cursor == '\0')
+            return CUT_LIST_INVALID;
+    }
+
+    return CUT_LIST_OK;
 }
 
 static int cut_parse_delimiter(const char* value, char* delimiter) {
@@ -34,71 +213,8 @@ static int cut_parse_delimiter(const char* value, char* delimiter) {
     return 0;
 }
 
-static int cut_field_list(const char* list) {
-    const char* cursor = list;
-
-    if (*cursor == '\0')
-        return -1;
-
-    for (;;) {
-        const char* item = cursor;
-        char*       end;
-
-        unsigned long first;
-        unsigned long last;
-
-        if (*item == '-') {
-            first = 1;
-            last  = strtoul(item + 1, &end, 10);
-
-            if (end == item + 1 || last == 0 || last > CUT_MAX_FIELD)
-                return -1;
-        }
-        else {
-            first = strtoul(item, &end, 10);
-
-            if (end == item || first == 0 || first > CUT_MAX_FIELD)
-                return -1;
-
-            last = first;
-
-            if (*end == '-') {
-                char* range_end;
-
-                last = strtoul(end + 1, &range_end, 10);
-
-                if (range_end == end + 1)
-                    last = CUT_MAX_FIELD;
-                else if (last == 0 || last > CUT_MAX_FIELD)
-                    return -1;
-
-                end = range_end;
-            }
-        }
-
-        if (first > last)
-            return -1;
-
-        for (unsigned long field = first; field <= last; ++field) {
-            selected[field] = 1;
-        }
-
-        if (*end == '\0')
-            break;
-
-        if (*end != ',')
-            return -1;
-
-        cursor = end + 1;
-
-        if (*cursor == '\0')
-            return -1;
-    }
-
-    return 0;
-}
-
-static int cut_fd(int fd, const char* name, char delimiter) {
+static int cut_fd(int fd, const char* name, char delimiter,
+                  const cut_selection* selection) {
     cu_line_reader reader;
 
     cu_line_reader_init(&reader, fd);
@@ -118,6 +234,7 @@ static int cut_fd(int fd, const char* name, char delimiter) {
         char* cursor = reader.line;
 
         unsigned long field   = 1;
+        size_t        range   = 0;
         int           emitted = 0;
 
         for (;;) {
@@ -131,7 +248,7 @@ static int cut_fd(int fd, const char* name, char delimiter) {
 
             *end = '\0';
 
-            if (selected_field(field)) {
+            if (cut_field_selected(selection, &range, field)) {
                 if (emitted && cu_write_all(CU_STDOUT, &delimiter, 1) < 0) {
                     cu_line_reader_destroy(&reader);
 
@@ -221,13 +338,41 @@ int main(int argc, char** argv) {
     if (list == 0)
         return cu_usage("cut", "-f LIST [-d DELIM] [FILE]...");
 
-    if (cut_field_list(list) != 0)
+    cut_selection selection;
+
+    cut_selection_init(&selection);
+
+    int list_status = cut_field_list(list, &selection);
+    if (list_status == CUT_LIST_TOO_LARGE) {
+        cut_selection_destroy(&selection);
+        cu_error("cut", "field number is too large");
+
+        return 2;
+    }
+
+    if (list_status == CUT_LIST_OUT_OF_MEMORY) {
+        cut_selection_destroy(&selection);
+
+        return cu_error("cut", "out of memory");
+    }
+
+    if (list_status != CUT_LIST_OK) {
+        cut_selection_destroy(&selection);
+
         return cu_usage("cut", "-f LIST [-d DELIM] [FILE]...");
+    }
+
+    cut_selection_normalize(&selection);
 
     int status = 0;
 
-    if (first_file < 0)
-        return cut_fd(CU_STDIN, "standard input", delimiter);
+    if (first_file < 0) {
+        status = cut_fd(CU_STDIN, "standard input", delimiter, &selection);
+
+        cut_selection_destroy(&selection);
+
+        return status;
+    }
 
     for (int i = first_file; i < argc; ++i) {
         int fd = __builtin_strcmp(argv[i], "-") == 0 ? CU_STDIN : open(argv[i], O_RDONLY);
@@ -239,11 +384,13 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        status |= cut_fd(fd, argv[i], delimiter);
+        status |= cut_fd(fd, argv[i], delimiter, &selection);
 
         if (fd != CU_STDIN)
             close(fd);
     }
+
+    cut_selection_destroy(&selection);
 
     return status;
 }
