@@ -141,6 +141,35 @@ for wc_separator in 'a\vb:1 2 4' 'a\fb:1 2 4' 'a\rb:1 2 4' \
 done
 
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/grep.c" \
+    -o "$out/host/grep"
+grep_root="$out/host/grep_prefix"
+mkdir -p "$grep_root"
+printf 'hit\n' >"$grep_root/a"
+printf 'hit\n' >"$grep_root/b"
+(cd "$grep_root" && "$out/host/grep" -n hit a b) >"$out/host/grep_numbered_files.out"
+printf 'a:1:hit\nb:1:hit\n' >"$out/host/grep_numbered_files.expected"
+cmp "$out/host/grep_numbered_files.expected" "$out/host/grep_numbered_files.out"
+(cd "$grep_root" && "$out/host/grep" -n hit a) >"$out/host/grep_numbered_one.out"
+printf '1:hit\n' >"$out/host/grep_numbered_one.expected"
+cmp "$out/host/grep_numbered_one.expected" "$out/host/grep_numbered_one.out"
+(cd "$grep_root" && "$out/host/grep" -Hn hit a) >"$out/host/grep_forced_name.out"
+printf 'a:1:hit\n' >"$out/host/grep_forced_name.expected"
+cmp "$out/host/grep_forced_name.expected" "$out/host/grep_forced_name.out"
+(cd "$grep_root" && "$out/host/grep" -hn hit a b) >"$out/host/grep_hidden_name.out"
+printf '1:hit\n1:hit\n' >"$out/host/grep_hidden_name.expected"
+cmp "$out/host/grep_hidden_name.expected" "$out/host/grep_hidden_name.out"
+status=0
+(cd "$grep_root" && "$out/host/grep" -n hit a) >/dev/null || status=$?
+test "$status" -eq 0
+status=0
+(cd "$grep_root" && "$out/host/grep" -n missing a) >/dev/null || status=$?
+test "$status" -eq 1
+status=0
+(cd "$grep_root" && "$out/host/grep" -n hit a missing) >/dev/null 2>&1 || status=$?
+test "$status" -eq 2
+
+$clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/env.c" \
     -o "$out/host/env"
 if "$out/host/env" /no/such/command 2>"$out/host/env_missing.err"; then
