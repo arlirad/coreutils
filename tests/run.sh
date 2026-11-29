@@ -288,6 +288,10 @@ $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -o "$out/host/chmod_mode_test"
 "$out/host/chmod_mode_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/chmod_symlink_test.c" \
+    -o "$out/host/chmod_symlink_test"
+timeout 60 "$out/host/chmod_symlink_test"
+$clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/rm_root_guard_test.c" \
     -o "$out/host/rm_root_guard_test"
 "$out/host/rm_root_guard_test"

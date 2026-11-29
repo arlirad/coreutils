@@ -189,17 +189,24 @@ typedef struct {
     char* path;
 } chmod_frame;
 
+typedef enum { chmod_visit_operand, chmod_visit_child } chmod_visit;
+
 static void close_chmod_frame(chmod_frame* frame) {
     closedir(frame->directory);
     free(frame->path);
 }
 
 static int change_node(const char* path, const char* mode_text, int recursive,
-                       cu_stack* frames) {
+                       chmod_visit visit, cu_stack* frames) {
     struct stat info;
 
-    if (lstat(path, &info) < 0)
+    int follow = visit == chmod_visit_operand;
+
+    if ((follow ? stat(path, &info) : lstat(path, &info)) < 0)
         return cu_error("chmod", strerror(errno));
+
+    if (!follow && S_ISLNK(info.st_mode))
+        return 0;
 
     mode_t mode;
 
@@ -246,7 +253,7 @@ static int change_tree(const char* path, const char* mode_text, int recursive) {
 
     cu_stack_init(&frames, sizeof(chmod_frame));
 
-    int status = change_node(path, mode_text, recursive, &frames);
+    int status = change_node(path, mode_text, recursive, chmod_visit_operand, &frames);
 
     while (frames.count != 0) {
         chmod_frame* frame = (chmod_frame*) cu_stack_top(&frames);
@@ -273,7 +280,8 @@ static int change_tree(const char* path, const char* mode_text, int recursive) {
             status |= cu_error("chmod", "out of memory");
         }
         else {
-            status |= change_node(child, mode_text, recursive, &frames);
+            status |=
+                change_node(child, mode_text, recursive, chmod_visit_child, &frames);
 
             free(child);
         }

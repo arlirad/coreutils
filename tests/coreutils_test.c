@@ -1346,6 +1346,99 @@ static int cp_symlink_checks(void) {
     return status;
 }
 
+static void remove_chmod_symlink_fixture(void) {
+    (void) unlink("/tmp/coreutils_chmod_symlink/tree/sub/secret_link");
+    (void) unlink("/tmp/coreutils_chmod_symlink/tree/outdir_link");
+    (void) unlink("/tmp/coreutils_chmod_symlink/tree/sub/up_link");
+    (void) unlink("/tmp/coreutils_chmod_symlink/tree/self_link");
+    (void) unlink("/tmp/coreutils_chmod_symlink/file_link");
+    (void) unlink("/tmp/coreutils_chmod_symlink/dir_link");
+    (void) unlink("/tmp/coreutils_chmod_symlink/tree/file");
+    (void) unlink("/tmp/coreutils_chmod_symlink/tree/sub/file");
+    (void) unlink("/tmp/coreutils_chmod_symlink/tree/real/file");
+    (void) unlink("/tmp/coreutils_chmod_symlink/outside/secret");
+    (void) unlink("/tmp/coreutils_chmod_symlink/outside/operand");
+    (void) unlink("/tmp/coreutils_chmod_symlink/outside/dir/file");
+    (void) unlink("/tmp/coreutils_chmod_symlink/operand_dir/file");
+    (void) rmdir("/tmp/coreutils_chmod_symlink/tree/sub");
+    (void) rmdir("/tmp/coreutils_chmod_symlink/tree/real");
+    (void) rmdir("/tmp/coreutils_chmod_symlink/tree");
+    (void) rmdir("/tmp/coreutils_chmod_symlink/outside/dir");
+    (void) rmdir("/tmp/coreutils_chmod_symlink/outside");
+    (void) rmdir("/tmp/coreutils_chmod_symlink/operand_dir");
+    (void) rmdir("/tmp/coreutils_chmod_symlink");
+}
+
+static int chmod_symlink_checks(void) {
+    char* recursive[]    = {"chmod", "-R", "0700", "/tmp/coreutils_chmod_symlink/tree",
+                            NULL};
+    char* file_operand[] = {"chmod", "0640", "/tmp/coreutils_chmod_symlink/file_link",
+                            NULL};
+    char* dir_operand[] = {"chmod", "-R", "0750", "/tmp/coreutils_chmod_symlink/dir_link",
+                           NULL};
+
+    remove_chmod_symlink_fixture();
+
+    if (mkdir("/tmp/coreutils_chmod_symlink", 0777) != 0 ||
+        mkdir("/tmp/coreutils_chmod_symlink/tree", 0777) != 0 ||
+        mkdir("/tmp/coreutils_chmod_symlink/tree/sub", 0777) != 0 ||
+        mkdir("/tmp/coreutils_chmod_symlink/tree/real", 0777) != 0 ||
+        mkdir("/tmp/coreutils_chmod_symlink/outside", 0777) != 0 ||
+        mkdir("/tmp/coreutils_chmod_symlink/outside/dir", 0777) != 0 ||
+        mkdir("/tmp/coreutils_chmod_symlink/operand_dir", 0777) != 0 ||
+        put_file("/tmp/coreutils_chmod_symlink/outside/secret", "secret\n") != 0 ||
+        put_file("/tmp/coreutils_chmod_symlink/outside/operand", "operand\n") != 0 ||
+        put_file("/tmp/coreutils_chmod_symlink/outside/dir/file", "outside\n") != 0 ||
+        put_file("/tmp/coreutils_chmod_symlink/operand_dir/file", "inside\n") != 0 ||
+        put_file("/tmp/coreutils_chmod_symlink/tree/file", "tree\n") != 0 ||
+        put_file("/tmp/coreutils_chmod_symlink/tree/sub/file", "sub\n") != 0 ||
+        put_file("/tmp/coreutils_chmod_symlink/tree/real/file", "real\n") != 0 ||
+        chmod("/tmp/coreutils_chmod_symlink/outside/secret", 0600) != 0 ||
+        chmod("/tmp/coreutils_chmod_symlink/outside/operand", 0600) != 0 ||
+        chmod("/tmp/coreutils_chmod_symlink/outside/dir", 0751) != 0 ||
+        chmod("/tmp/coreutils_chmod_symlink/outside/dir/file", 0604) != 0 ||
+        chmod("/tmp/coreutils_chmod_symlink/operand_dir/file", 0600) != 0 ||
+        symlink("/tmp/coreutils_chmod_symlink/outside/secret",
+                "/tmp/coreutils_chmod_symlink/tree/sub/secret_link") != 0 ||
+        symlink("/tmp/coreutils_chmod_symlink/outside/dir",
+                "/tmp/coreutils_chmod_symlink/tree/outdir_link") != 0 ||
+        symlink("..", "/tmp/coreutils_chmod_symlink/tree/sub/up_link") != 0 ||
+        symlink("self_link", "/tmp/coreutils_chmod_symlink/tree/self_link") != 0 ||
+        symlink("/tmp/coreutils_chmod_symlink/outside/operand",
+                "/tmp/coreutils_chmod_symlink/file_link") != 0 ||
+        symlink("operand_dir", "/tmp/coreutils_chmod_symlink/dir_link") != 0)
+        return fail("chmod symlink fixture setup");
+
+    int status = 0;
+
+    if (check("chmod -R ignores tree symlinks", recursive, NULL, 0, NULL, 0) != 0 ||
+        !mode_is("/tmp/coreutils_chmod_symlink/tree", 0700) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/tree/sub", 0700) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/tree/real", 0700) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/tree/file", 0700) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/tree/sub/file", 0700) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/tree/real/file", 0700) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/outside/secret", 0600) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/outside/dir", 0751) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/outside/dir/file", 0604) ||
+        !is_symlink("/tmp/coreutils_chmod_symlink/tree/sub/secret_link") ||
+        !is_symlink("/tmp/coreutils_chmod_symlink/tree/outdir_link") ||
+        !is_symlink("/tmp/coreutils_chmod_symlink/tree/sub/up_link") ||
+        !is_symlink("/tmp/coreutils_chmod_symlink/tree/self_link") ||
+        check("chmod follows symlink operand", file_operand, NULL, 0, NULL, 0) != 0 ||
+        !mode_is("/tmp/coreutils_chmod_symlink/outside/operand", 0640) ||
+        !is_symlink("/tmp/coreutils_chmod_symlink/file_link") ||
+        check("chmod -R follows directory operand", dir_operand, NULL, 0, NULL, 0) != 0 ||
+        !mode_is("/tmp/coreutils_chmod_symlink/operand_dir", 0750) ||
+        !mode_is("/tmp/coreutils_chmod_symlink/operand_dir/file", 0750) ||
+        !is_symlink("/tmp/coreutils_chmod_symlink/dir_link"))
+        status = 1;
+
+    remove_chmod_symlink_fixture();
+
+    return status;
+}
+
 static int id_checks(void) {
     char* id[]         = {"id", NULL};
     char* id_help[]    = {"id", "--help", NULL};
@@ -2206,6 +2299,9 @@ int main(void) {
         return 1;
 
     if (cp_symlink_checks() != 0)
+        return 1;
+
+    if (chmod_symlink_checks() != 0)
         return 1;
 
     const char* help[] = {"cat",    "head",  "wc",    "ls",       "find",    "pwd",
