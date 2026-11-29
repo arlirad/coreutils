@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -15,6 +16,15 @@
  * reporting a hard failure; the bound is short enough that a genuinely
  * absent daemon still fails promptly. */
 enum { CONNECT_ATTEMPTS = 80, CONNECT_INTERVAL_NSEC = 25 * 1000 * 1000 };
+
+/* Replies grow on demand so a normal status line still costs one small
+ * allocation; DAEMON_RESPONSE_MAX is the hard bound. */
+enum { RESPONSE_INITIAL_CAPACITY = 512 };
+
+_Static_assert(RESPONSE_INITIAL_CAPACITY <= DAEMON_RESPONSE_MAX,
+               "initial response capacity must not exceed the protocol limit");
+
+enum response_status { RESPONSE_OK, RESPONSE_FAILED, RESPONSE_TOO_LARGE };
 
 _Static_assert(sizeof(DAEMON_SOCKET_PATH) - 1 <
                    sizeof(((struct sockaddr_un*) 0)->sun_path),
@@ -112,10 +122,108 @@ static int connect_daemon(int* last_error) {
     return -1;
 }
 
+static int response_too_large(const char* name) {
+    char detail[96];
+
+    snprintf(detail, sizeof detail, "daemon response exceeds %d bytes",
+             DAEMON_RESPONSE_MAX);
+
+    return cu_error(name, detail);
+}
+
+/* Replies carry several LF-terminated records, so the peer close is the
+ * framing boundary.  Grow until it arrives, but refuse to read past the
+ * documented limit instead of returning a clipped reply as success. */
+static enum response_status receive_response(int fd, char** response, size_t* length,
+                                             int* error) {
+    size_t capacity = RESPONSE_INITIAL_CAPACITY;
+
+    char* buffer = malloc(capacity + 1);
+    if (!buffer) {
+        *error = ENOMEM;
+
+        return RESPONSE_FAILED;
+    }
+
+    size_t used = 0;
+
+    for (;;) {
+        if (used == capacity) {
+            if (capacity == DAEMON_RESPONSE_MAX) {
+                char extra;
+
+                ssize_t received;
+
+                do {
+                    received = recv(fd, &extra, 1, 0);
+                } while (received < 0 && errno == EINTR);
+
+                if (received < 0) {
+                    *error = errno;
+
+                    free(buffer);
+
+                    return RESPONSE_FAILED;
+                }
+
+                if (received == 0)
+                    break;
+
+                free(buffer);
+
+                return RESPONSE_TOO_LARGE;
+            }
+
+            size_t grown_capacity = capacity * 2;
+            if (grown_capacity > DAEMON_RESPONSE_MAX)
+                grown_capacity = DAEMON_RESPONSE_MAX;
+
+            char* grown = realloc(buffer, grown_capacity + 1);
+            if (!grown) {
+                *error = ENOMEM;
+
+                free(buffer);
+
+                return RESPONSE_FAILED;
+            }
+
+            buffer   = grown;
+            capacity = grown_capacity;
+
+            continue;
+        }
+
+        ssize_t received = recv(fd, buffer + used, capacity - used, 0);
+        if (received < 0) {
+            if (errno == EINTR)
+                continue;
+
+            *error = errno;
+
+            free(buffer);
+
+            return RESPONSE_FAILED;
+        }
+
+        if (received == 0)
+            break;
+
+        used += (size_t) received;
+    }
+
+    buffer[used] = '\0';
+
+    *response = buffer;
+    *length   = used;
+
+    return RESPONSE_OK;
+}
+
 static int command(const char* name, const char* request) {
-    char   response[DAEMON_RESPONSE_MAX];
-    int    error = 0;
-    long   n;
+    char* response = NULL;
+
+    int    error  = 0;
+    size_t n      = 0;
     size_t length = __builtin_strlen(request);
     int    fd     = connect_daemon(&error);
 
@@ -142,43 +250,41 @@ static int command(const char* name, const char* request) {
         }
     }
 
-    n = 0;
+    const enum response_status read_status = receive_response(fd, &response, &n, &error);
+    if (read_status != RESPONSE_OK) {
+        close(fd);
 
-    while (n < (long) sizeof response - 1) {
-        long received =
-            recv(fd, response + n, sizeof response - 1 - (unsigned long) n, 0);
-        if (received < 0) {
-            error = errno;
+        if (read_status == RESPONSE_TOO_LARGE)
+            return response_too_large(name);
 
-            close(fd);
-
-            return command_errno(name, "daemon response failed", error);
-        }
-
-        if (received == 0)
-            break;
-
-        n += received;
+        return command_errno(name, "daemon response failed", error);
     }
 
     close(fd);
 
-    if (n <= 0)
-        return command_errno(name, "daemon response failed", ECONNRESET);
+    if (n == 0) {
+        free(response);
 
-    response[n] = '\0';
+        return command_errno(name, "daemon response failed", ECONNRESET);
+    }
 
     if (__builtin_strncmp(response, "OK ", 3) != 0 &&
         __builtin_strncmp(response, "OK\n", 3) != 0) {
         cu_puts_fd(CU_STDERR, response + 4 < response + n ? response + 4 : response);
 
+        free(response);
+
         return 1;
     }
 
-    if (n > 3 && cu_write_all(CU_STDOUT, response + 3, (size_t) n - 3) != 0)
-        return cu_error("daemonctl", strerror(errno));
+    int status = 0;
 
-    return 0;
+    if (n > 3 && cu_write_all(CU_STDOUT, response + 3, n - 3) != 0)
+        status = cu_error("daemonctl", strerror(errno));
+
+    free(response);
+
+    return status;
 }
 
 int main(int argc, char** argv) {

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 int cu_daemonctl_main(int argc, char** argv);
@@ -21,7 +22,7 @@ enum {
 };
 
 typedef struct {
-    char   data[DAEMON_RESPONSE_MAX];
+    char   data[DAEMON_RESPONSE_MAX + 2];
     size_t length;
 } capture_buffer;
 
@@ -29,6 +30,9 @@ static capture_buffer stdout_capture;
 static size_t         stdout_calls;
 static capture_buffer stderr_capture;
 static int            write_mode;
+static const char*    reply_data;
+static size_t         reply_length;
+static size_t         reply_chunk;
 
 static void capture_append(capture_buffer* capture, const void* data, size_t size) {
     size_t room = sizeof capture->data - 1 - capture->length;
@@ -144,12 +148,18 @@ static int serve_reply(int listener, const char* request) {
 
     int matched = length == strlen(request) && memcmp(buffer, request, length) == 0;
 
-    const char* response = "OK hello\n";
+    size_t offset = 0;
 
-    size_t remaining = strlen(response);
+    const size_t chunk = reply_chunk ? reply_chunk : reply_length;
 
-    while (remaining != 0) {
-        ssize_t written = write(client, response, remaining);
+    while (offset < reply_length) {
+        size_t  step = reply_length - offset;
+        ssize_t written;
+
+        if (step > chunk)
+            step = chunk;
+
+        written = write(client, reply_data + offset, step);
 
         if (written < 0 && errno == EINTR)
             continue;
@@ -157,8 +167,14 @@ static int serve_reply(int listener, const char* request) {
         if (written <= 0)
             break;
 
-        response += written;
-        remaining -= (size_t) written;
+        offset += (size_t) written;
+
+        if (reply_chunk && offset < reply_length) {
+            struct timespec delay = {0, 1000 * 1000};
+
+            while (nanosleep(&delay, NULL) != 0 && errno == EINTR) {
+            }
+        }
     }
 
     close(client);
@@ -173,9 +189,57 @@ typedef struct {
     const char* expected_stdout;
     const char* expected_stderr;
     size_t      expected_calls;
+    const char* response;
+    size_t      response_length;
+    size_t      chunk_size;
+    size_t      filler;
+    char        fill;
 } write_case;
 
+static size_t generated_reply(size_t filler, char fill, char* response, char* expected) {
+    memcpy(response, "OK ", 3);
+    memset(response + 3, fill, filler);
+
+    response[3 + filler] = '\n';
+    response[4 + filler] = '\0';
+
+    memset(expected, fill, filler);
+
+    expected[filler]     = '\n';
+    expected[filler + 1] = '\0';
+
+    return filler + 4;
+}
+
 static int run_case(int listener, const write_case* test) {
+    char response_buffer[DAEMON_RESPONSE_MAX + 2];
+    char expected_buffer[DAEMON_RESPONSE_MAX + 2];
+
+    const char* expected = test->expected_stdout;
+
+    size_t expected_length = test->expected_stdout ? strlen(test->expected_stdout) : 0;
+
+    if (test->response) {
+        reply_data   = test->response;
+        reply_length = test->response_length;
+    }
+    else if (test->filler) {
+        reply_data = response_buffer;
+        reply_length =
+            generated_reply(test->filler, test->fill, response_buffer, expected_buffer);
+
+        if (!expected) {
+            expected        = expected_buffer;
+            expected_length = strlen(expected_buffer);
+        }
+    }
+    else {
+        reply_data   = "OK hello\n";
+        reply_length = strlen(reply_data);
+    }
+
+    reply_chunk = test->chunk_size;
+
     stdout_capture.length  = 0;
     stdout_capture.data[0] = '\0';
     stdout_calls           = 0;
@@ -214,8 +278,8 @@ static int run_case(int listener, const write_case* test) {
         return 1;
     }
 
-    if (stdout_capture.length != strlen(test->expected_stdout) ||
-        memcmp(stdout_capture.data, test->expected_stdout, stdout_capture.length) != 0) {
+    if (stdout_capture.length != expected_length ||
+        memcmp(stdout_capture.data, expected, stdout_capture.length) != 0) {
         printf("%s: unexpected stdout (%s)\n", test->name, stdout_capture.data);
 
         return 1;
@@ -246,12 +310,28 @@ int main(void) {
     }
 
     write_case cases[] = {
-        {"success", WRITE_OK, 0, "hello\n", "", 1},
-        {"eio", WRITE_FAIL_EIO, 1, "", "daemonctl: Input/output error", 1},
-        {"epipe", WRITE_FAIL_EPIPE, 1, "", "daemonctl: Broken pipe", 1},
-        {"zero progress", WRITE_FAIL_ZERO, 1, "", "daemonctl: Broken pipe", 1},
-        {"partial then failure", WRITE_PARTIAL_THEN_FAIL, 1, "hello",
-         "daemonctl: Input/output error", 2},
+        {"success", .mode = WRITE_OK, .expected_status = 0, .expected_stdout = "hello\n",
+         .expected_stderr = "", .expected_calls = 1},
+        {"eio", .mode = WRITE_FAIL_EIO, .expected_status = 1, .expected_stdout = "",
+         .expected_stderr = "daemonctl: Input/output error", .expected_calls = 1},
+        {"epipe", .mode = WRITE_FAIL_EPIPE, .expected_status = 1, .expected_stdout = "",
+         .expected_stderr = "daemonctl: Broken pipe", .expected_calls = 1},
+        {"zero progress", .mode = WRITE_FAIL_ZERO, .expected_status = 1,
+         .expected_stdout = "", .expected_stderr = "daemonctl: Broken pipe",
+         .expected_calls = 1},
+        {"partial then failure", .mode = WRITE_PARTIAL_THEN_FAIL, .expected_status = 1,
+         .expected_stdout = "hello", .expected_stderr = "daemonctl: Input/output error",
+         .expected_calls = 2},
+        {"two kilobyte reply", .mode = WRITE_OK, .expected_status = 0,
+         .expected_stderr = "", .expected_calls = 1, .filler = 2044, .fill = 'a'},
+        {"reply at limit", .mode = WRITE_OK, .expected_status = 0, .expected_stderr = "",
+         .expected_calls = 1, .filler = DAEMON_RESPONSE_MAX - 4, .fill = 'b'},
+        {"reply over limit", .mode = WRITE_OK, .expected_status = 1,
+         .expected_stdout = "", .expected_stderr = "daemon response exceeds",
+         .expected_calls = 0, .filler = DAEMON_RESPONSE_MAX - 3, .fill = 'c'},
+        {"reply in several reads", .mode = WRITE_OK, .expected_status = 0,
+         .expected_stdout = "one\ntwo\n", .expected_stderr = "", .expected_calls = 1,
+         .response = "OK one\ntwo\n", .response_length = 11, .chunk_size = 4},
     };
 
     int status = 0;
