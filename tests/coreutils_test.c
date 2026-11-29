@@ -1787,7 +1787,13 @@ int main(void) {
     char* ls_no_color_env[]      = {"PATH=/bin", "NO_COLOR=1", NULL};
     char* grep_match[]           = {"grep", "beta", NULL};
     char* grep_numbered[]        = {"grep", "-n", "beta", NULL};
-    char* grep_insensitive[]     = {"grep", "-i", "BETA", NULL};
+    char* grep_numbered_files[]  = {
+        "grep", "-n", "e", "/tmp/coreutils_b", "/tmp/coreutils_lines", NULL};
+    char* grep_numbered_one[] = {"grep", "-n", "two", "/tmp/coreutils_lines", NULL};
+    char* grep_forced_names[] = {"grep", "-Hn", "two", "/tmp/coreutils_lines", NULL};
+    char* grep_hidden_names[] = {
+        "grep", "-hn", "e", "/tmp/coreutils_b", "/tmp/coreutils_lines", NULL};
+    char* grep_insensitive[]        = {"grep", "-i", "BETA", NULL};
     char* grep_empty_insensitive[]  = {"grep", "-i", "", NULL};
     char* grep_inverted[]           = {"grep", "-v", "beta", NULL};
     char* grep_none[]               = {"grep", "missing", NULL};
@@ -2073,6 +2079,15 @@ int main(void) {
         check("dirname root", dirname_root, NULL, 0, "/\n", 1) ||
         check("grep match", grep_match, "alpha\nbeta\ngamma\n", 0, NULL, 0) ||
         check("grep -n", grep_numbered, "alpha\nbeta\n", 0, "2:beta\n", 1) ||
+        check("grep -n files", grep_numbered_files, NULL, 0,
+              "/tmp/coreutils_b:1:beta\n/tmp/coreutils_lines:1:one\n"
+              "/tmp/coreutils_lines:3:three\n",
+              1) ||
+        check("grep -n one file", grep_numbered_one, NULL, 0, "2:two\n", 1) ||
+        check("grep -Hn one file", grep_forced_names, NULL, 0,
+              "/tmp/coreutils_lines:2:two\n", 1) ||
+        check("grep -hn files", grep_hidden_names, NULL, 0, "1:beta\n1:one\n3:three\n",
+              1) ||
         check("grep -i", grep_insensitive, "alpha\nBeta\ngamma\n", 0, NULL, 0) ||
         check("grep -i empty", grep_empty_insensitive, "\n", 0, "\n", 1) ||
         check("grep -v", grep_inverted, "alpha\nbeta\n", 0, NULL, 0) ||
@@ -2099,7 +2114,7 @@ int main(void) {
         check("grep invalid regex", grep_invalid, NULL, 2, NULL, 0) ||
         check("grep -i dot", grep_insensitive_dot, "abc\n", 0, "abc\n", 1) ||
         check("grep help", grep_help, NULL, 0,
-              "Usage: grep [-i] [-n] [-v] PATTERN [FILE]...\n\n"
+              "Usage: grep [-h] [-H] [-i] [-n] [-v] PATTERN [FILE]...\n\n"
               "Print lines matching the POSIX basic regular expression PATTERN; - means "
               "standard input.\n"
               "Supported: ^ $ . * [ ] \\ \\( \\) \\{m,n\\} and \\1-\\9.\n",
