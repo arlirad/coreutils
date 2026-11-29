@@ -1835,6 +1835,15 @@ int main(void) {
     char* cut_reversed_range[]      = {"cut", "-d", ":", "-f", "4-2", NULL};
     char* cut_dash_only[]           = {"cut", "-d", ":", "-f", "-", NULL};
     char* cut_trailing_comma[]      = {"cut", "-d", ":", "-f", "2,", NULL};
+    char* cut_first_field[]         = {"cut", "-d", ":", "-f", "1", NULL};
+    char* cut_comma[]               = {"cut", "-d", ",", "-f", "2", NULL};
+    char* cut_tab_escape[]          = {"cut", "-d", "\\t", "-f", "2", NULL};
+    char* cut_newline_escape[]      = {"cut", "-d", "\\n", "-f", "1", NULL};
+    char* cut_tab_literal[]         = {"cut", "-d", "\t", "-f", "2", NULL};
+    char* cut_single_byte[]         = {"cut", "-d", "\xa9", "-f", "2", NULL};
+    char* cut_multichar[]           = {"cut", "-d", "::", "-f", "1", NULL};
+    char* cut_empty_delimiter[]     = {"cut", "-d", "", "-f", "1", NULL};
+    char* cut_multibyte[]           = {"cut", "-d", "\xc3\xa9", "-f", "1", NULL};
     char* tee_file[]                = {"tee", "/tmp/coreutils_tee", NULL};
     char* whoami[]                  = {"whoami", NULL};
     char* login[]                   = {"login", NULL};
@@ -2162,6 +2171,17 @@ int main(void) {
         check("cut reversed range", cut_reversed_range, "one:two:three\n", 2, NULL, 0) ||
         check("cut dash-only range", cut_dash_only, "one:two:three\n", 2, NULL, 0) ||
         check("cut trailing comma", cut_trailing_comma, "one:two:three\n", 2, NULL, 0) ||
+        check("cut first field", cut_first_field, "one:two:three\n", 0, "one\n", 1) ||
+        check("cut comma delimiter", cut_comma, "one,two,three\n", 0, "two\n", 1) ||
+        check("cut tab escape", cut_tab_escape, "one\ttwo\n", 0, "two\n", 1) ||
+        check("cut newline escape", cut_newline_escape, "one\ntwo\n", 0, "one\ntwo\n",
+              1) ||
+        check("cut literal tab", cut_tab_literal, "one\ttwo\n", 0, "two\n", 1) ||
+        check("cut single-byte delimiter", cut_single_byte, "one\xa9two\n", 0, "two\n",
+              1) ||
+        check("cut multi-character delimiter", cut_multichar, "one::two\n", 1, NULL, 0) ||
+        check("cut empty delimiter", cut_empty_delimiter, "one:two\n", 1, NULL, 0) ||
+        check("cut multibyte delimiter", cut_multibyte, "one\xc3\xa9two\n", 1, NULL, 0) ||
         check("tee", tee_file, "tee input\n", 0, NULL, 0) ||
         !file_equals("/tmp/coreutils_tee", "tee input\n") || 0)
         return 1;

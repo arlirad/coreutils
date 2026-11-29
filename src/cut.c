@@ -12,6 +12,28 @@ static int selected_field(unsigned long field) {
     return field <= CUT_MAX_FIELD && selected[field];
 }
 
+static int cut_parse_delimiter(const char* value, char* delimiter) {
+    if (value[0] != '\0' && value[1] == '\0') {
+        *delimiter = value[0];
+
+        return 0;
+    }
+
+    if (value[0] != '\\' || value[1] == '\0' || value[2] != '\0')
+        return -1;
+
+    if (value[1] == 't')
+        *delimiter = '\t';
+    else if (value[1] == 'n')
+        *delimiter = '\n';
+    else if (value[1] == '\\')
+        *delimiter = '\\';
+    else
+        return -1;
+
+    return 0;
+}
+
 static int cut_field_list(const char* list) {
     const char* cursor = list;
 
@@ -167,10 +189,11 @@ int main(int argc, char** argv) {
             return cu_version("cut");
 
         if (args.options && __builtin_strcmp(value, "-d") == 0) {
-            if (args.index >= argc || argv[args.index][0] == '\0')
+            if (args.index >= argc)
                 return cu_usage("cut", "-f LIST [-d DELIM] [FILE]...");
 
-            delimiter = argv[args.index++][0];
+            if (cut_parse_delimiter(argv[args.index++], &delimiter) != 0)
+                return cu_error("cut", "the delimiter must be a single character");
 
             continue;
         }
