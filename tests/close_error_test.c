@@ -30,6 +30,10 @@ typedef struct {
     const char* expected_output;
     const char* expected_destination;
     int         expected_close_calls;
+    int         fail_all;
+    const char* expected_extra;
+    const char* destination_seed;
+    int         feed_stdin;
 } close_case;
 
 int cu_head_main(int argc, char** argv);
@@ -38,16 +42,18 @@ int cu_grep_main(int argc, char** argv);
 int cu_sort_main(int argc, char** argv);
 int cu_cp_main(int argc, char** argv);
 int cu_mv_main(int argc, char** argv);
+int cu_tee_main(int argc, char** argv);
 
 int __real_close(int fd);
 
 static int close_fail_ordinal = -1;
+static int close_fail_all;
 static int close_calls;
 
 int __wrap_close(int fd) {
     ++close_calls;
 
-    if (close_fail_ordinal == close_calls) {
+    if (close_fail_all || close_fail_ordinal == close_calls) {
         errno = EIO;
 
         return -1;
@@ -58,6 +64,7 @@ int __wrap_close(int fd) {
 
 static char input_path[TEST_PATH_CAP];
 static char destination_path[TEST_PATH_CAP];
+static char extra_path[TEST_PATH_CAP];
 static char output_path[TEST_PATH_CAP];
 static char error_path[TEST_PATH_CAP];
 static char count_path[TEST_PATH_CAP];
@@ -124,7 +131,7 @@ static int file_equals(const char* path, const char* expected) {
     return equal;
 }
 
-static int file_contains(const char* path, const char* needle) {
+static int count_occurrences(const char* path, const char* needle) {
     char buffer[4096];
 
     FILE* file = fopen(path, "r");
@@ -137,7 +144,15 @@ static int file_contains(const char* path, const char* needle) {
 
     fclose(file);
 
-    return strstr(buffer, needle) != NULL;
+    int    count  = 0;
+    size_t length = strlen(needle);
+
+    for (const char* match = strstr(buffer, needle); match != NULL;
+         match             = strstr(match + length, needle)) {
+        ++count;
+    }
+
+    return count;
 }
 
 static int read_close_calls(int* calls) {
@@ -162,6 +177,10 @@ static int run_case(const close_case* test) {
     if (test->input != NULL && write_text(input_path, test->input) != 0)
         return fail("write input");
 
+    if (test->destination_seed != NULL &&
+        write_text(destination_path, test->destination_seed) != 0)
+        return fail("write destination seed");
+
     pid_t child = fork();
     if (child < 0)
         return fail("fork");
@@ -179,13 +198,25 @@ static int run_case(const close_case* test) {
         if (error > 2)
             close(error);
 
+        if (test->feed_stdin) {
+            int input = open(input_path, O_RDONLY);
+
+            if (input < 0 || dup2(input, 0) < 0)
+                _Exit(200);
+
+            if (input > 2)
+                close(input);
+        }
+
         close_calls        = 0;
         close_fail_ordinal = test->fail_ordinal;
+        close_fail_all     = test->fail_all;
 
         int status = test->entry(test->argc, test->argv);
         int calls  = close_calls;
 
         close_fail_ordinal = -1;
+        close_fail_all     = 0;
 
         int count_fd = open(count_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (count_fd >= 0) {
@@ -211,8 +242,13 @@ static int run_case(const close_case* test) {
         return 1;
     }
 
-    if (!file_contains(error_path, "close failed")) {
-        printf("%s: missing close error report\n", test->name);
+    int expected_reports =
+        test->fail_all ? test->expected_close_calls : (test->fail_ordinal > 0 ? 1 : 0);
+    int reports = count_occurrences(error_path, "close failed");
+
+    if (reports != expected_reports) {
+        printf("%s: expected %d close error reports, got %d\n", test->name,
+               expected_reports, reports);
 
         return 1;
     }
@@ -227,6 +263,12 @@ static int run_case(const close_case* test) {
     if (test->expected_destination != NULL &&
         !file_equals(destination_path, test->expected_destination)) {
         printf("%s: destination content changed\n", test->name);
+
+        return 1;
+    }
+
+    if (test->expected_extra != NULL && !file_equals(extra_path, test->expected_extra)) {
+        printf("%s: second output content changed\n", test->name);
 
         return 1;
     }
@@ -271,8 +313,10 @@ static int cross_device_checks(const char* root, const char* text) {
     char* mv_output_close[] = {"mv", input_path, shm_destination, NULL};
 
     close_case cases[] = {
-        {"mv input close", cu_mv_main, mv_input_close, 3, text, 1, 1, NULL, NULL, 2},
-        {"mv output close", cu_mv_main, mv_output_close, 3, text, 2, 1, NULL, NULL, 2},
+        {"mv input close", cu_mv_main, mv_input_close, 3, text, 1, 1, NULL, NULL, 2, 0,
+         NULL, NULL, 0},
+        {"mv output close", cu_mv_main, mv_output_close, 3, text, 2, 1, NULL, NULL, 2, 0,
+         NULL, NULL, 0},
     };
 
     int status = 0;
@@ -319,6 +363,7 @@ int main(void) {
 
     snprintf(input_path, sizeof input_path, "%s/input", root);
     snprintf(destination_path, sizeof destination_path, "%s/destination", root);
+    snprintf(extra_path, sizeof extra_path, "%s/extra", root);
     snprintf(output_path, sizeof output_path, "%s/stdout", root);
     snprintf(error_path, sizeof error_path, "%s/stderr", root);
     snprintf(count_path, sizeof count_path, "%s/count", root);
@@ -331,21 +376,38 @@ int main(void) {
 
     snprintf(wc_expected, sizeof wc_expected, "3 %s\n", input_path);
 
-    char* head_argv[]       = {"head", input_path, NULL};
-    char* wc_argv[]         = {"wc", "-l", input_path, NULL};
-    char* grep_argv[]       = {"grep", "two", input_path, NULL};
-    char* sort_argv[]       = {"sort", input_path, NULL};
-    char* cp_input_close[]  = {"cp", input_path, destination_path, NULL};
-    char* cp_output_close[] = {"cp", input_path, destination_path, NULL};
+    char* head_argv[]        = {"head", input_path, NULL};
+    char* wc_argv[]          = {"wc", "-l", input_path, NULL};
+    char* grep_argv[]        = {"grep", "two", input_path, NULL};
+    char* sort_argv[]        = {"sort", input_path, NULL};
+    char* cp_input_close[]   = {"cp", input_path, destination_path, NULL};
+    char* cp_output_close[]  = {"cp", input_path, destination_path, NULL};
+    char* tee_first_close[]  = {"tee", destination_path, extra_path, NULL};
+    char* tee_all_close[]    = {"tee", destination_path, extra_path, NULL};
+    char* tee_success[]      = {"tee", destination_path, extra_path, NULL};
+    char* tee_append_close[] = {"tee", "-a", destination_path, NULL};
 
     close_case cases[] = {
-        {"head input close", cu_head_main, head_argv, 2, text, 1, 1, text, NULL, 1},
-        {"wc input close", cu_wc_main, wc_argv, 3, text, 1, 1, wc_expected, NULL, 1},
-        {"grep input close", cu_grep_main, grep_argv, 3, text, 1, 2, "two\n", NULL, 1},
+        {"head input close", cu_head_main, head_argv, 2, text, 1, 1, text, NULL, 1, 0,
+         NULL, NULL, 0},
+        {"wc input close", cu_wc_main, wc_argv, 3, text, 1, 1, wc_expected, NULL, 1, 0,
+         NULL, NULL, 0},
+        {"grep input close", cu_grep_main, grep_argv, 3, text, 1, 2, "two\n", NULL, 1, 0,
+         NULL, NULL, 0},
         {"sort input close", cu_sort_main, sort_argv, 2, sort_input, 1, 1, sort_output,
+         NULL, 1, 0, NULL, NULL, 0},
+        {"cp input close", cu_cp_main, cp_input_close, 3, text, 1, 1, NULL, text, 2, 0,
+         NULL, NULL, 0},
+        {"cp output close", cu_cp_main, cp_output_close, 3, text, 2, 1, NULL, text, 2, 0,
+         NULL, NULL, 0},
+        {"tee first output close", cu_tee_main, tee_first_close, 3, text, 1, 1, text,
+         text, 2, 0, text, NULL, 1},
+        {"tee all output close", cu_tee_main, tee_all_close, 3, text, 1, 1, text, text, 2,
+         1, text, NULL, 1},
+        {"tee success", cu_tee_main, tee_success, 3, text, -1, 0, text, text, 2, 0, text,
          NULL, 1},
-        {"cp input close", cu_cp_main, cp_input_close, 3, text, 1, 1, NULL, text, 2},
-        {"cp output close", cu_cp_main, cp_output_close, 3, text, 2, 1, NULL, text, 2},
+        {"tee append close", cu_tee_main, tee_append_close, 3, text, 1, 1, text,
+         "head\none\ntwo\nthree\n", 1, 0, NULL, "head\n", 1},
     };
 
     int status = 0;
@@ -363,6 +425,7 @@ int main(void) {
 
     unlink(input_path);
     unlink(destination_path);
+    unlink(extra_path);
     unlink(output_path);
     unlink(error_path);
     unlink(count_path);

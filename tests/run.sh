@@ -170,7 +170,7 @@ test "$status" -eq 1
 # chosen close() call through the linker's --wrap hook.
 close_host_flags="-std=c11 -Wall -Wextra -Werror -Wno-unused-function \
 -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -include stdio.h -I $root/utils/coreutils/src"
-for tool in head wc grep sort cp mv; do
+for tool in head wc grep sort cp mv tee; do
     # shellcheck disable=SC2086
     $clang $close_host_flags -Dmain=cu_${tool}_main \
         -c "$root/utils/coreutils/src/$tool.c" -o "$out/host/${tool}_close.o"
@@ -179,6 +179,7 @@ done
 $clang $close_host_flags "$root/utils/coreutils/tests/close_error_test.c" \
     "$out/host/head_close.o" "$out/host/wc_close.o" "$out/host/grep_close.o" \
     "$out/host/sort_close.o" "$out/host/cp_close.o" "$out/host/mv_close.o" \
+    "$out/host/tee_close.o" \
     -Wl,--wrap=close -o "$out/host/close_error_test"
 "$out/host/close_error_test"
 $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" \
