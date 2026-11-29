@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
+#include <limits.h>
 #include <pty.h>
 #include <pwd.h>
 #include <stdio.h>
@@ -1775,9 +1776,194 @@ static int touch_timestamp_checks(void) {
     return 0;
 }
 
+static void strip_last_component(char* path) {
+    size_t length = strlen(path);
+
+    while (length > 1 && path[length - 1] != '/') {
+        --length;
+    }
+
+    if (length > 1)
+        --length;
+
+    path[length] = '\0';
+}
+
+static void remove_long_tree(char* path, const char* base) {
+    while (strlen(path) > strlen(base)) {
+        if (rmdir(path) != 0)
+            return;
+
+        strip_last_component(path);
+    }
+
+    (void) rmdir(base);
+}
+
+static int long_path_checks(void) {
+    const char* relative_component = "abcdefgh";
+
+    char relative[PATH_MAX];
+    char absolute[PATH_MAX];
+    char actual[PATH_MAX];
+    char file[PATH_MAX];
+    char expected_output[PATH_MAX + 2];
+
+    struct stat info;
+
+    int fd;
+
+    snprintf(relative, sizeof relative, "/tmp/coreutils_long_relative");
+
+    if (mkdir(relative, 0777) != 0 || chdir(relative) != 0)
+        return fail("long relative path root");
+
+    while (strlen(relative) < 300) {
+        if (mkdir(relative_component, 0777) != 0) {
+            printf("long relative mkdir at %zu bytes: errno %d\n", strlen(relative) + 1,
+                   errno);
+
+            return 1;
+        }
+
+        if (chdir(relative_component) != 0) {
+            printf("long relative chdir at %zu bytes: errno %d\n", strlen(relative) + 1,
+                   errno);
+
+            return 1;
+        }
+
+        strcat(relative, "/");
+        strcat(relative, relative_component);
+    }
+
+    if (getcwd(actual, sizeof actual) == NULL || strcmp(actual, relative) != 0)
+        return fail("long relative getcwd");
+
+    fd = open("leaf", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+    if (fd < 0 || write(fd, "leaf\n", 5) != 5 || close(fd) != 0)
+        return fail("long relative open");
+
+    if (stat("leaf", &info) != 0 || !S_ISREG(info.st_mode) || info.st_size != 5)
+        return fail("long relative stat");
+
+    char* pwd[] = {"pwd", NULL};
+
+    snprintf(expected_output, sizeof expected_output, "%s\n", relative);
+
+    if (check("pwd long cwd", pwd, NULL, 0, expected_output, 1) != 0)
+        return 1;
+
+    if (unlink("leaf") != 0 || chdir("/") != 0)
+        return fail("long relative cleanup");
+
+    remove_long_tree(relative, "/tmp/coreutils_long_relative");
+
+    snprintf(absolute, sizeof absolute, "/tmp/coreutils_long_absolute");
+
+    if (mkdir(absolute, 0777) != 0)
+        return fail("long absolute path root");
+
+    while (strlen(absolute) < 300) {
+        strcat(absolute, "/");
+        strcat(absolute, relative_component);
+
+        if (mkdir(absolute, 0777) != 0) {
+            printf("long absolute mkdir at %zu bytes: errno %d\n", strlen(absolute),
+                   errno);
+
+            return 1;
+        }
+    }
+
+    if (chdir(absolute) != 0)
+        return fail("long absolute chdir");
+
+    if (getcwd(actual, sizeof actual) == NULL || strcmp(actual, absolute) != 0)
+        return fail("long absolute getcwd");
+
+    if (chdir("/") != 0)
+        return fail("long absolute chdir restore");
+
+    snprintf(file, sizeof file, "%s/leaf", absolute);
+
+    fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+    if (fd < 0 || write(fd, "leaf\n", 5) != 5 || close(fd) != 0)
+        return fail("long absolute open");
+
+    if (stat(file, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size != 5)
+        return fail("long absolute stat");
+
+    if (unlink(file) != 0)
+        return fail("long absolute unlink");
+
+    fd = open(absolute, O_RDONLY | O_DIRECTORY);
+
+    if (fd < 0 || close(fd) != 0)
+        return fail("long absolute open directory");
+
+    if (stat(absolute, &info) != 0 || !S_ISDIR(info.st_mode))
+        return fail("long absolute stat directory");
+
+    remove_long_tree(absolute, "/tmp/coreutils_long_absolute");
+
+    {
+        char argv_path[PATH_MAX];
+
+        snprintf(argv_path, sizeof argv_path, "/tmp/coreutils_long_argv");
+
+        if (mkdir(argv_path, 0777) != 0)
+            return fail("long argument path root");
+
+        while (strlen(argv_path) < 300) {
+            strcat(argv_path, "/");
+            strcat(argv_path, relative_component);
+        }
+
+        char* mkdir_long[] = {"mkdir", "-p", argv_path, NULL};
+
+        if (check("mkdir long argument", mkdir_long, NULL, 0, NULL, 0) != 0)
+            return 1;
+
+        if (!is_directory(argv_path))
+            return fail("long argument mkdir result");
+
+        remove_long_tree(argv_path, "/tmp/coreutils_long_argv");
+    }
+
+    {
+        char too_long[PATH_MAX + 32];
+
+        memset(too_long, 'x', sizeof too_long - 1);
+
+        too_long[0]                   = '/';
+        too_long[sizeof too_long - 1] = '\0';
+
+        errno = 0;
+
+        if (mkdir(too_long, 0777) != -1 || errno != ENAMETOOLONG)
+            return fail("overlong mkdir errno");
+
+        errno = 0;
+
+        if (chdir(too_long) != -1 || errno != ENAMETOOLONG)
+            return fail("overlong chdir errno");
+    }
+
+    if (chdir("/bin") != 0)
+        return fail("long path restore cwd");
+
+    return 0;
+}
+
 int main(void) {
     if (!uname_expected_is_current())
         return fail("uname expected output stale");
+
+    if (long_path_checks() != 0)
+        return 1;
 
     if (credential_checks() != 0)
         return 1;

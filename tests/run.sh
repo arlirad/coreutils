@@ -456,8 +456,9 @@ $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
 "$out/host/ln_dir_test"
 
 # mkdir -p must accept any path the host filesystem can represent up to
-# PATH_MAX; the QEMU guest cannot receive such arguments yet (issue #184
-# limits exec argv and AIO paths to 256 bytes).
+# PATH_MAX.  The QEMU guest has its own long-path check (coreutils_test.c:
+# relative mkdir/chdir/getcwd and absolute mkdir/open/stat past 300 bytes),
+# so this host pass only covers the argument handling of the host binary.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
     "$root/utils/coreutils/src/mkdir.c" -o "$out/host/mkdir"
