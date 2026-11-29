@@ -445,6 +445,40 @@ if "$out/host/mkdir" -p "$overlong_path" 2>"$out/host/mkdir_too_long.err"; then
 fi
 grep -qF 'File name too long' "$out/host/mkdir_too_long.err"
 
+# pwd must print a working directory longer than the old 255-byte buffer and
+# any path up to PATH_MAX; the unit test also covers the getcwd ERANGE retry.
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
+    "$root/utils/coreutils/src/pwd.c" -o "$out/host/pwd"
+pwd_deep=$long_path_root
+while [ "${#pwd_deep}" -lt 300 ]; do
+    pwd_deep=$pwd_deep/$(repeat_character p 100)
+done
+mkdir -p "$pwd_deep"
+(cd "$pwd_deep" && "$out/host/pwd") >"$out/host/pwd_deep.out"
+printf '%s\n' "$pwd_deep" >"$out/host/pwd_deep.expected"
+cmp "$out/host/pwd_deep.expected" "$out/host/pwd_deep.out"
+pwd_max=$long_path_root
+while [ "${#pwd_max}" -lt 4095 ]; do
+    pwd_component_length=$((4095 - ${#pwd_max} - 1))
+    if [ "$pwd_component_length" -gt 200 ]; then
+        pwd_component_length=200
+    fi
+    pwd_max=$pwd_max/$(repeat_character r "$pwd_component_length")
+done
+"$out/host/mkdir" -p "$pwd_max"
+(cd "$pwd_max" && "$out/host/pwd") >"$out/host/pwd_max.out"
+printf '%s\n' "$pwd_max" >"$out/host/pwd_max.expected"
+cmp "$out/host/pwd_max.expected" "$out/host/pwd_max.out"
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
+    -Dmain=cu_pwd_main -Dgetcwd=pwd_test_getcwd -Dwrite=pwd_test_write \
+    -c "$root/utils/coreutils/src/pwd.c" -o "$out/host/pwd_cwd_pwd.o"
+$clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/pwd_cwd_test.c" \
+    "$out/host/pwd_cwd_pwd.o" -o "$out/host/pwd_cwd_test"
+"$out/host/pwd_cwd_test"
+
 # mkdir -p applies the umask to intermediate components exactly as it does to
 # the final component; it must not add owner write/execute bits.  Scratch
 # space lives outside the build tree because the mode-0 intermediate is not

@@ -1,5 +1,50 @@
 #include "common.h"
 
+#include <limits.h>
+#include <stdlib.h>
+
+#define CU_PWD_CWD_LIMIT (4 * PATH_MAX)
+
+static int print_cwd(void) {
+    size_t capacity = PATH_MAX;
+
+    char* cwd = malloc(capacity);
+    if (cwd == 0)
+        return cu_error("pwd", "out of memory");
+
+    for (;;) {
+        if (getcwd(cwd, capacity) != 0)
+            break;
+
+        if (errno != ERANGE || capacity >= CU_PWD_CWD_LIMIT) {
+            int status = cu_error("pwd", errno == ERANGE ? strerror(ENAMETOOLONG)
+                                                         : strerror(errno));
+
+            free(cwd);
+
+            return status;
+        }
+
+        size_t next = capacity * 2 < CU_PWD_CWD_LIMIT ? capacity * 2 : CU_PWD_CWD_LIMIT;
+
+        char* grown = realloc(cwd, next);
+        if (grown == 0) {
+            free(cwd);
+
+            return cu_error("pwd", "out of memory");
+        }
+
+        cwd      = grown;
+        capacity = next;
+    }
+
+    int status = cu_puts(cwd) < 0 || cu_puts("\n") < 0;
+
+    free(cwd);
+
+    return status;
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && cu_is_help(argv[1]))
         return cu_help("pwd", "", "Print the name of the current working directory.");
@@ -10,10 +55,5 @@ int main(int argc, char** argv) {
     if (argc != 1)
         return cu_usage("pwd", "");
 
-    char cwd[256];
-
-    if (getcwd(cwd, sizeof cwd) == 0)
-        return cu_error("pwd", "cannot read current directory");
-
-    return cu_puts(cwd) < 0 || cu_puts("\n") < 0;
+    return print_cwd();
 }
