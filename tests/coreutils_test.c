@@ -1683,20 +1683,28 @@ int main(void) {
     if (fork_cow_checks() != 0)
         return 1;
 
-    char* cat_stdin[]       = {"cat", NULL};
-    char* cat_stdin_dash[]  = {"cat", "-", NULL};
-    char* cat_file_stdin[]  = {"cat", "/tmp/coreutils_a", "-", NULL};
-    char* cat_files[]       = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
-    char* cat_missing[]     = {"cat", "/tmp/coreutils_missing", NULL};
-    char* head_lines[]      = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
-    char* head_bad[]        = {"head", "-n", NULL};
-    char* head_bad_text[]   = {"head", "-n", "not-a-number", NULL};
-    char* wc_files[]        = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
-    char* wc_bad[]          = {"wc", "--bad", NULL};
-    char* ls_dir[]          = {"ls", "/bin", NULL};
-    char* ls_multi[]        = {"ls", "/bin", "/sbin", NULL};
-    char* ls_two_dirs[]     = {"ls", "/tmp/coreutils_ls_col", "/tmp/coreutils_ls_color",
-                               NULL};
+    char* cat_stdin[]        = {"cat", NULL};
+    char* cat_stdin_dash[]   = {"cat", "-", NULL};
+    char* cat_file_stdin[]   = {"cat", "/tmp/coreutils_a", "-", NULL};
+    char* cat_files[]        = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* cat_missing[]      = {"cat", "/tmp/coreutils_missing", NULL};
+    char* cat_dash_file[]    = {"cat", "--", "-file", NULL};
+    char* cat_dash_dash[]    = {"cat", "--", "--", NULL};
+    char* cat_dash_help[]    = {"cat", "--", "--help", NULL};
+    char* cat_dash_stdin[]   = {"cat", "--", "-", NULL};
+    char* cat_dash_mix[]     = {"cat", "-", "--", "-", NULL};
+    char* cat_dash_literal[] = {"cat", "./-", NULL};
+    char* cat_dash_only[]    = {"cat", "--", NULL};
+    char* cat_dash_missing[] = {"cat", "--", "-missing", "--", NULL};
+    char* head_lines[]       = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
+    char* head_bad[]         = {"head", "-n", NULL};
+    char* head_bad_text[]    = {"head", "-n", "not-a-number", NULL};
+    char* wc_files[]         = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* wc_bad[]           = {"wc", "--bad", NULL};
+    char* ls_dir[]           = {"ls", "/bin", NULL};
+    char* ls_multi[]         = {"ls", "/bin", "/sbin", NULL};
+    char* ls_two_dirs[]      = {"ls", "/tmp/coreutils_ls_col", "/tmp/coreutils_ls_color",
+                                NULL};
     char* ls_file_dir[]     = {"ls", "/tmp/coreutils_a", "/tmp/coreutils_ls_empty", NULL};
     char* ls_bad[]          = {"ls", "--bad", NULL};
     char* pwd[]             = {"pwd", NULL};
@@ -1848,6 +1856,10 @@ int main(void) {
     (void) unlink("/tmp/coreutils_cp_hard");
     (void) unlink("/tmp/coreutils_from_stdin");
     (void) unlink("/tmp/coreutils_moved");
+    (void) unlink("/tmp/-file");
+    (void) unlink("/tmp/--");
+    (void) unlink("/tmp/--help");
+    (void) unlink("/tmp/-");
     (void) unlink("/tmp/coreutils_tee");
     (void) unlink("/tmp/coreutils_touch");
     (void) unlink("/tmp/coreutils_touch_missing");
@@ -1874,7 +1886,11 @@ int main(void) {
     if (put_file("/tmp/coreutils_a", "alpha\n") != 0 ||
         put_file("/tmp/coreutils_b", "beta\ngamma\n") != 0 ||
         put_file("/tmp/coreutils_lines", "one\ntwo\nthree\n") != 0 ||
-        put_file("/tmp/coreutils_mode", "mode\n") != 0 || 0)
+        put_file("/tmp/coreutils_mode", "mode\n") != 0 ||
+        put_file("/tmp/-file", "dash file\n") != 0 ||
+        put_file("/tmp/--", "dashdash file\n") != 0 ||
+        put_file("/tmp/--help", "help file\n") != 0 ||
+        put_file("/tmp/-", "dash name\n") != 0)
         return fail("fixture setup");
 
     if (put_file("/tmp/coreutils_mode_src", "mode\n") != 0 ||
@@ -1914,6 +1930,20 @@ int main(void) {
         check("wc stdin", wc_stdin_bare, "bare\n", 0, "1 1 5\n", 1);
 
     (void) unlink("/tmp/a");
+
+    int cat_dash_status =
+        check("cat -- dash file", cat_dash_file, NULL, 0, "dash file\n", 1) ||
+        check("cat -- dashdash", cat_dash_dash, NULL, 0, "dashdash file\n", 1) ||
+        check("cat -- help name", cat_dash_help, NULL, 0, "help file\n", 1) ||
+        check("cat -- dash stdin", cat_dash_stdin, "stdin\n", 0, "stdin\n", 1) ||
+        check("cat dash dashdash dash", cat_dash_mix, "stdin\n", 0, "stdin\n", 1) ||
+        check("cat dot slash dash", cat_dash_literal, NULL, 0, "dash name\n", 1) ||
+        check("cat bare dashdash", cat_dash_only, "bare\n", 0, "bare\n", 1) ||
+        check("cat missing after dashdash", cat_dash_missing, NULL, 1, "dashdash file\n",
+              1);
+
+    if (cat_dash_status != 0)
+        return 1;
 
     if (chdir("/bin") != 0)
         return fail("wc fixture chdir");

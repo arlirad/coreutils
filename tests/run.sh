@@ -140,6 +140,51 @@ for wc_separator in 'a\vb:1 2 4' 'a\fb:1 2 4' 'a\rb:1 2 4' \
     cmp "$out/host/wc_separator.expected" "$out/host/wc_separator.out"
 done
 
+# cat: -- ends option parsing, so following operands are literal file names,
+# including -- and names that look like options; - always means stdin, and a
+# bare -- with no operands still reads stdin.
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/cat.c" -o "$out/host/cat"
+cat_dash_root=$out/host/cat_dash
+rm -rf "$cat_dash_root"
+mkdir -p "$cat_dash_root"
+printf 'dash file\n' >"$cat_dash_root/-file"
+printf 'dashdash file\n' >"$cat_dash_root/--"
+printf 'help file\n' >"$cat_dash_root/--help"
+printf 'dash name\n' >"$cat_dash_root/-"
+(cd "$cat_dash_root" && "$out/host/cat" -- -file) >"$out/host/cat_dash_file.out"
+printf 'dash file\n' >"$out/host/cat_dash_file.expected"
+cmp "$out/host/cat_dash_file.expected" "$out/host/cat_dash_file.out"
+(cd "$cat_dash_root" && "$out/host/cat" -- --) >"$out/host/cat_dash_dashdash.out"
+printf 'dashdash file\n' >"$out/host/cat_dash_dashdash.expected"
+cmp "$out/host/cat_dash_dashdash.expected" "$out/host/cat_dash_dashdash.out"
+(cd "$cat_dash_root" && "$out/host/cat" -- --help) >"$out/host/cat_dash_help.out"
+printf 'help file\n' >"$out/host/cat_dash_help.expected"
+cmp "$out/host/cat_dash_help.expected" "$out/host/cat_dash_help.out"
+(cd "$cat_dash_root" && printf 'stdin\n' | "$out/host/cat" -- -) \
+    >"$out/host/cat_dash_stdin.out"
+printf 'stdin\n' >"$out/host/cat_dash_stdin.expected"
+cmp "$out/host/cat_dash_stdin.expected" "$out/host/cat_dash_stdin.out"
+(cd "$cat_dash_root" && "$out/host/cat" ./-) >"$out/host/cat_dash_literal.out"
+printf 'dash name\n' >"$out/host/cat_dash_literal.expected"
+cmp "$out/host/cat_dash_literal.expected" "$out/host/cat_dash_literal.out"
+(cd "$cat_dash_root" && printf 'stdin\n' | "$out/host/cat" - -- -) \
+    >"$out/host/cat_dash_mix.out"
+printf 'stdin\n' >"$out/host/cat_dash_mix.expected"
+cmp "$out/host/cat_dash_mix.expected" "$out/host/cat_dash_mix.out"
+(cd "$cat_dash_root" && printf 'bare\n' | "$out/host/cat" --) \
+    >"$out/host/cat_dash_only.out"
+printf 'bare\n' >"$out/host/cat_dash_only.expected"
+cmp "$out/host/cat_dash_only.expected" "$out/host/cat_dash_only.out"
+status=0
+(cd "$cat_dash_root" && "$out/host/cat" -- -missing --) \
+    >"$out/host/cat_dash_missing.out" 2>"$out/host/cat_dash_missing.err" || status=$?
+test "$status" -eq 1
+printf 'dashdash file\n' >"$out/host/cat_dash_missing.expected"
+cmp "$out/host/cat_dash_missing.expected" "$out/host/cat_dash_missing.out"
+grep -qF 'cat: -missing' "$out/host/cat_dash_missing.err"
+rm -rf "$cat_dash_root"
+
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/grep.c" \
     -o "$out/host/grep"
