@@ -175,8 +175,8 @@ static int command(const char* name, const char* request) {
         return 1;
     }
 
-    if (n > 3)
-        cu_write_all(CU_STDOUT, response + 3, (size_t) n - 3);
+    if (n > 3 && cu_write_all(CU_STDOUT, response + 3, (size_t) n - 3) != 0)
+        return cu_error("daemonctl", strerror(errno));
 
     return 0;
 }

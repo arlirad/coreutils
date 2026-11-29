@@ -37,7 +37,13 @@ static int cu_write_all(int fd, const void* data, size_t length) {
         if (written < 0 && errno == EINTR)
             continue;
 
-        if (written <= 0)
+        if (written == 0) {
+            errno = EPIPE;
+
+            return -1;
+        }
+
+        if (written < 0)
             return -1;
 
         bytes += written;
