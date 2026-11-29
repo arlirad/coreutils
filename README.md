@@ -6,7 +6,7 @@ Astia libc, and keeps its behavior small enough to test on the real kernel.
 
 Currently built:
 
-`basename` `cat` `chmod` `cp` `cut` `daemonctl` `dirname` `echo` `env` `false`
+`basename` `cat` `chmod` `clear` `cp` `cut` `daemonctl` `dirname` `echo` `env` `false`
 `find` `grep` `head` `id` `ln` `login` `ls` `mkdir` `mv` `poweroff` `ps` `pwd`
 `readlink` `reboot` `rm` `sort` `tee` `touch` `true` `uname` `whoami` `wc`
 

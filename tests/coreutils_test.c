@@ -2212,7 +2212,7 @@ int main(void) {
                           "uname",  "echo",  "env",   "true",     "false",   "mkdir",
                           "rm",     "cp",    "mv",    "grep",     "sort",    "cut",
                           "tee",    "touch", "chmod", "basename", "dirname", "poweroff",
-                          "reboot", NULL};
+                          "reboot", "clear", NULL};
 
     for (int i = 0; help[i] != NULL; ++i) {
         char* args[] = {(char*) help[i], "--help", NULL};
@@ -2223,6 +2223,13 @@ int main(void) {
         args[1] = "--version";
 
         if (check(help[i], args, NULL, 0, "(Astia coreutils) 0.1\n", 0))
+            return 1;
+    }
+
+    {
+        char* clear_args[] = {"clear", NULL};
+
+        if (check("clear", clear_args, NULL, 0, "\x1b[H\x1b[2J", 1))
             return 1;
     }
 
