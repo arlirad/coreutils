@@ -1,14 +1,47 @@
-#define main chmod_program_main
-#include "../src/chmod.c"
-#undef main
+#include <sys/stat.h>
 
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
+#include <unistd.h>
+
+struct swap_rule {
+    const char* name;
+    const char* victim;
+    int         directory;
+    int         fired;
+};
+
+static struct swap_rule* active_swap;
+
+static void chmod_test_hook(int dirfd, const char* name, int fd);
+
+#define ASTIA_CHMOD_TEST_HOOK chmod_test_hook
+#define main chmod_program_main
+#include "../src/chmod.c"
+#undef main
 
 static int failures;
 
 static char fixture_template[] = "/tmp/chmod-symlink-XXXXXX";
+
+static void chmod_test_hook(int dirfd, const char* name, int fd) {
+    struct swap_rule* rule = active_swap;
+    struct stat       info;
+
+    if (rule == 0 || rule->fired || strcmp(name, rule->name) != 0)
+        return;
+
+    if (fstat(fd, &info) != 0 || (S_ISDIR(info.st_mode) != 0) != rule->directory)
+        return;
+
+    rule->fired = 1;
+
+    if (unlinkat(dirfd, name, rule->directory ? AT_REMOVEDIR : 0) != 0)
+        return;
+
+    (void) symlinkat(rule->victim, dirfd, name);
+}
 
 static const char* under(const char* root, const char* rest) {
     static char         slots[8][PATH_MAX];
@@ -56,8 +89,7 @@ static void make_file(const char* path, mode_t mode) {
     }
 }
 
-static void expect_chmod(const char* what, const char* option, const char* mode,
-                         const char* target) {
+static int run_chmod(const char* option, const char* mode, const char* target) {
     char* argv[5];
 
     int argc = 0;
@@ -71,8 +103,12 @@ static void expect_chmod(const char* what, const char* option, const char* mode,
     argv[argc++] = (char*) target;
     argv[argc]   = 0;
 
-    int status = chmod_program_main(argc, argv);
+    return chmod_program_main(argc, argv);
+}
 
+static void expect_chmod(const char* what, const char* option, const char* mode,
+                         const char* target) {
+    int status = run_chmod(option, mode, target);
     if (status != 0) {
         printf("chmod symlink test failed: %s: status %d\n", what, status);
         ++failures;
@@ -131,6 +167,137 @@ static void check_recursive_walk(const char* root) {
     expect_symlink("self loop kept", under(root, "tree/self_link"));
 }
 
+static int join_path(char* out, size_t capacity, const char* base, const char* rest) {
+    int written = snprintf(out, capacity, "%s/%s", base, rest);
+
+    return written < 0 || (size_t) written >= capacity ? -1 : 0;
+}
+
+static void check_swap_escape(const char* root) {
+    char tree[PATH_MAX];
+    char leaf[PATH_MAX];
+    char outside[PATH_MAX];
+    char victim[PATH_MAX];
+
+    if (join_path(tree, sizeof tree, root, "swap-tree") < 0 ||
+        join_path(leaf, sizeof leaf, tree, "leaf") < 0 ||
+        join_path(outside, sizeof outside, root, "swap-outside") < 0 ||
+        join_path(victim, sizeof victim, outside, "victim") < 0) {
+        printf("chmod symlink test failed: swap fixture paths\n");
+        ++failures;
+
+        return;
+    }
+
+    if (mkdir(tree, 0755) != 0 || mkdir(outside, 0755) != 0) {
+        printf("chmod symlink test failed: swap fixture directories\n");
+        ++failures;
+
+        return;
+    }
+
+    make_file(leaf, 0644);
+    make_file(victim, 0644);
+
+    struct swap_rule rule = {"leaf", victim, 0, 0};
+
+    active_swap = &rule;
+
+    int status = run_chmod("-R", "0700", tree);
+
+    active_swap = 0;
+
+    if (status != 0 || !rule.fired) {
+        printf("chmod symlink test failed: swapped file: status %d fired %d\n", status,
+               rule.fired);
+        ++failures;
+    }
+
+    expect_mode("swapped file target untouched", victim, 0644);
+    expect_symlink("swapped file entry is a symlink", leaf);
+}
+
+static void check_swap_directory_escape(const char* root) {
+    char tree[PATH_MAX];
+    char nested[PATH_MAX];
+    char file[PATH_MAX];
+    char outside[PATH_MAX];
+    char keep[PATH_MAX];
+
+    if (join_path(tree, sizeof tree, root, "dswap-tree") < 0 ||
+        join_path(nested, sizeof nested, tree, "sub") < 0 ||
+        join_path(file, sizeof file, tree, "file") < 0 ||
+        join_path(outside, sizeof outside, root, "dswap-outside") < 0 ||
+        join_path(keep, sizeof keep, outside, "keep") < 0) {
+        printf("chmod symlink test failed: directory swap fixture paths\n");
+        ++failures;
+
+        return;
+    }
+
+    if (mkdir(tree, 0755) != 0 || mkdir(nested, 0755) != 0 || mkdir(outside, 0755) != 0) {
+        printf("chmod symlink test failed: directory swap fixture directories\n");
+        ++failures;
+
+        return;
+    }
+
+    make_file(file, 0644);
+    make_file(keep, 0644);
+
+    struct swap_rule rule = {"sub", outside, 1, 0};
+
+    active_swap = &rule;
+
+    int status = run_chmod("-R", "0700", tree);
+
+    active_swap = 0;
+
+    if (status != 0 || !rule.fired) {
+        printf("chmod symlink test failed: swapped directory: status %d fired %d\n",
+               status, rule.fired);
+        ++failures;
+    }
+
+    expect_mode("swapped directory target untouched", outside, 0755);
+    expect_mode("swapped directory target file untouched", keep, 0644);
+    expect_mode("swapped directory sibling changed", file, 0700);
+    expect_symlink("swapped directory entry is a symlink", nested);
+}
+
+static void check_permission_error(const char* root) {
+    if (geteuid() == 0)
+        return;
+
+    char tree[PATH_MAX];
+    char locked[PATH_MAX];
+
+    if (join_path(tree, sizeof tree, root, "perm-tree") < 0 ||
+        join_path(locked, sizeof locked, tree, "locked") < 0) {
+        printf("chmod symlink test failed: permission fixture paths\n");
+        ++failures;
+
+        return;
+    }
+
+    if (mkdir(tree, 0755) != 0 || mkdir(locked, 0755) != 0 || chmod(locked, 0000) != 0) {
+        printf("chmod symlink test failed: permission fixture setup\n");
+        ++failures;
+
+        return;
+    }
+
+    int status = run_chmod("-R", "0755", tree);
+
+    (void) chmod(locked, 0755);
+
+    if (status != 1) {
+        printf("chmod symlink test failed: unreadable entry status %d expected 1\n",
+               status);
+        ++failures;
+    }
+}
+
 static void check_operand_followed(const char* root) {
     make_file(under(root, "outside/operand"), 0600);
 
@@ -178,6 +345,9 @@ int main(void) {
     if (failures == 0) {
         check_recursive_walk(root);
         check_operand_followed(root);
+        check_swap_escape(root);
+        check_swap_directory_escape(root);
+        check_permission_error(root);
     }
 
     char command[PATH_MAX + 32];
