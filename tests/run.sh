@@ -658,9 +658,11 @@ cp "$ld_so" "$out/root/lib/ld.astia.so"
 (cd "$out/root" && find sbin bin etc lib -print |
     "$cpio" -o --format=newc --quiet) >"$out/initrd.cpio"
 
+initrd=$("$root/toolchain/compress-initrd.sh" "$out/initrd.cpio")
+
 log="$out/qemu.log"
 set +e
-timeout "$qemu_timeout_seconds" "$qemu" -m 128M -kernel "$kernel" -initrd "$out/initrd.cpio" \
+timeout "$qemu_timeout_seconds" "$qemu" -m 128M -kernel "$kernel" -initrd "$initrd" \
     -serial "file:$log" -display none -monitor none -device isa-debug-exit -no-reboot
 status=$?
 set -e
