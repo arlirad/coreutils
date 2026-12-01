@@ -194,6 +194,9 @@ typedef struct {
     size_t      chunk_size;
     size_t      filler;
     char        fill;
+    const char* command;
+    const char* operand;
+    const char* request;
 } write_case;
 
 static size_t generated_reply(size_t filler, char fill, char* response, char* expected) {
@@ -255,11 +258,18 @@ static int run_case(int listener, const write_case* test) {
     }
 
     if (server == 0)
-        _Exit(serve_reply(listener, "STATUS\n"));
+        _Exit(serve_reply(listener, test->request ? test->request : "STATUS\n"));
 
-    char* argv[] = {"daemonctl", "status"};
+    char* argv[4] = {(char*) "daemonctl",
+                     (char*) (test->command ? test->command : "status"), 0, 0};
+    int   argc    = 2;
 
-    int status = cu_daemonctl_main(2, argv);
+    if (test->operand) {
+        argv[2] = (char*) test->operand;
+        argc    = 3;
+    }
+
+    int status = cu_daemonctl_main(argc, argv);
 
     write_mode = WRITE_OK;
 
@@ -332,6 +342,14 @@ int main(void) {
         {"reply in several reads", .mode = WRITE_OK, .expected_status = 0,
          .expected_stdout = "one\ntwo\n", .expected_stderr = "", .expected_calls = 1,
          .response = "OK one\ntwo\n", .response_length = 11, .chunk_size = 4},
+        {"enable", .mode = WRITE_OK, .expected_status = 0,
+         .expected_stdout = "enabled\n", .expected_stderr = "", .expected_calls = 1,
+         .response = "OK enabled\n", .response_length = 11, .command = "enable",
+         .operand = "sshd", .request = "ENABLE sshd\n"},
+        {"disable", .mode = WRITE_OK, .expected_status = 0,
+         .expected_stdout = "disabled\n", .expected_stderr = "", .expected_calls = 1,
+         .response = "OK disabled\n", .response_length = 12, .command = "disable",
+         .operand = "sshd", .request = "DISABLE sshd\n"},
     };
 
     int status = 0;
@@ -341,6 +359,27 @@ int main(void) {
             status = 1;
 
             break;
+        }
+    }
+
+    if (status == 0) {
+        stdout_capture.length  = 0;
+        stdout_capture.data[0] = '\0';
+        stderr_capture.length  = 0;
+        stderr_capture.data[0] = '\0';
+
+        char* argv[] = {"daemonctl", "enable", "bad/name"};
+
+        if (cu_daemonctl_main(3, argv) != 2) {
+            printf("invalid unit name: unexpected status\n");
+
+            status = 1;
+        }
+        else if (stdout_capture.length != 0 ||
+                 strstr(stderr_capture.data, "invalid unit name") == NULL) {
+            printf("invalid unit name: unexpected output\n");
+
+            status = 1;
         }
     }
 

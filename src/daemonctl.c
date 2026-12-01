@@ -41,6 +41,31 @@ static int command_errno(const char* name, const char* detail, int error) {
     return cu_error(name, message);
 }
 
+/* Unit names are filename components in /etc/daemond, so reject anything the
+ * supervisor would refuse (or that could forge a protocol line) before it
+ * reaches the request buffer. */
+static int daemon_unit_name_valid(const char* name) {
+    const size_t length = __builtin_strlen(name);
+
+    if (length == 0 || length >= 64)
+        return 0;
+
+    if ((length == 1 && name[0] == '.') ||
+        (length == 2 && name[0] == '.' && name[1] == '.'))
+        return 0;
+
+    for (size_t index = 0; index < length; ++index) {
+        const unsigned char byte = (unsigned char) name[index];
+
+        if (!((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+              (byte >= '0' && byte <= '9') || byte == '.' || byte == '_' ||
+              byte == '-'))
+            return 0;
+    }
+
+    return 1;
+}
+
 static int transient_connect_error(int error) {
     return error == ENOENT || error == ECONNREFUSED || error == EAGAIN;
 }
@@ -290,6 +315,8 @@ static int command(const char* name, const char* request) {
 int main(int argc, char** argv) {
     const char* request = 0;
 
+    char request_buffer[DAEMON_PROTOCOL_MAX];
+
     if (argc == 2 && __builtin_strcmp(argv[1], "status") == 0)
         request = "STATUS\n";
     else if (argc == 2 && __builtin_strcmp(argv[1], "start") == 0)
@@ -308,8 +335,32 @@ int main(int argc, char** argv) {
     else if (argc == 3 && __builtin_strcmp(argv[1], "config") == 0 &&
              __builtin_strcmp(argv[2], "list") == 0)
         request = "CONFIG LIST\n";
+    else if (argc == 3 && (__builtin_strcmp(argv[1], "enable") == 0 ||
+                           __builtin_strcmp(argv[1], "disable") == 0)) {
+        const int enable = __builtin_strcmp(argv[1], "enable") == 0;
+
+        if (!daemon_unit_name_valid(argv[2])) {
+            (void) cu_error("daemonctl", "invalid unit name");
+
+            return 2;
+        }
+
+        const int written = snprintf(request_buffer, sizeof request_buffer,
+                                     "%s %s\n", enable ? "ENABLE" : "DISABLE",
+                                     argv[2]);
+
+        if (written < 0 || written >= (int) sizeof request_buffer) {
+            (void) cu_error("daemonctl", "unit name too long");
+
+            return 2;
+        }
+
+        request = request_buffer;
+    }
     else
-        return cu_usage("daemonctl", "status|start|stop|restart|validate|list");
+        return cu_usage("daemonctl",
+                        "status|start|stop|restart|validate|list|enable NAME|disable "
+                        "NAME");
 
     return command("daemonctl", request);
 }
