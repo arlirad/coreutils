@@ -49,7 +49,7 @@ compile_flags() {
 
 toolchain_revision=$(
     {
-        sha256sum "$root/build.sh" \ "$clang_path"
+        sha256sum "$root/build.sh" "$clang_path"
         "$clang" --version
         printf '%s\n' "$target" "$resource_dir" "$sysroot"
     } | sha256sum | awk '{print $1}'
