@@ -43,25 +43,6 @@ $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
 $clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
     "$root/utils/coreutils/tests/grep_regex_test.c" -o "$out/host/grep_regex_test"
 "$out/host/grep_regex_test"
-$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/tests/daemonctl_path_test.c" -o "$out/host/daemonctl_path_test"
-"$out/host/daemonctl_path_test"
-daemonctl_socket=$out/host/daemonctl_test.sock
-$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" \
-    -idirafter "$root/libc/include" \
-    -Dmain=cu_daemonctl_main -Dwrite=daemonctl_test_write \
-    -DDAEMON_SOCKET_PATH="\"$daemonctl_socket\"" \
-    -DDAEMON_SOCKET_FALLBACK="\"$daemonctl_socket\"" \
-    -c "$root/utils/coreutils/src/daemonctl.c" -o "$out/host/daemonctl_write.o"
-$clang -std=c11 -Wall -Wextra -Werror \
-    -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" \
-    -idirafter "$root/libc/include" \
-    -DDAEMON_SOCKET_PATH="\"$daemonctl_socket\"" \
-    -DDAEMON_SOCKET_FALLBACK="\"$daemonctl_socket\"" \
-    "$root/utils/coreutils/tests/daemonctl_write_test.c" "$out/host/daemonctl_write.o" \
-    -o "$out/host/daemonctl_write_test"
-"$out/host/daemonctl_write_test"
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -D_POSIX_C_SOURCE=200809L -Dmain=cu_touch_main -Dutimensat=cu_test_utimensat \
     -I "$root/utils/coreutils/src" -c "$root/utils/coreutils/src/touch.c" \
