@@ -604,7 +604,7 @@ grep -q ' visible$' "$out/host/ls_hidden_long_all.out"
 common="--target=$target -ffreestanding -fno-pic -fno-pie -fno-stack-protector -fno-asynchronous-unwind-tables -mno-red-zone"
 # shellcheck disable=SC2086
 $clang $common -fno-builtin -nostdinc -isystem "$resource/include" \
-    -isystem "$sysroot/include" -c "$root/utils/coreutils/tests/coreutils_test.c" \
+    -isystem "$sysroot/lib/include" -c "$root/utils/coreutils/tests/coreutils_test.c" \
     -o "$out/coreutils_test.o"
 # shellcheck disable=SC2086
 $clang $common -nostdlib -nostartfiles -nodefaultlibs -static -Wl,-no-pie \
