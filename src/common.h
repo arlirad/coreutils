@@ -53,6 +53,52 @@ static int cu_write_all(int fd, const void* data, size_t length) {
     return 0;
 }
 
+/* GNU getopt permutes: options may follow operands.  The Astia getopt stops at
+ * the first non-option, so move the options (and the "--" terminator) ahead of
+ * the operands, keeping the relative order of both groups. */
+static void cu_permute_arguments(int argc, char** argv) {
+    if (argc <= 2)
+        return;
+
+    char** ordered = malloc((size_t) argc * sizeof(char*));
+    if (ordered == NULL)
+        return;
+
+    size_t next            = 0;
+    int    terminator_seen = 0;
+
+    ordered[next++] = argv[0];
+
+    for (int index = 1; index < argc; ++index) {
+        if (terminator_seen || argv[index][0] != '-' || argv[index][1] == '\0')
+            continue;
+
+        ordered[next++] = argv[index];
+
+        if (strcmp(argv[index], "--") == 0)
+            terminator_seen = 1;
+    }
+
+    terminator_seen = 0;
+
+    for (int index = 1; index < argc; ++index) {
+        if (!terminator_seen && argv[index][0] == '-' && argv[index][1] != '\0') {
+            if (strcmp(argv[index], "--") == 0)
+                terminator_seen = 1;
+
+            continue;
+        }
+
+        ordered[next++] = argv[index];
+    }
+
+    for (int index = 1; index < argc; ++index) {
+        argv[index] = ordered[index];
+    }
+
+    free(ordered);
+}
+
 static char* cu_child_path(const char* parent, const char* name) {
     size_t parent_length = strlen(parent);
     size_t name_length   = strlen(name);
