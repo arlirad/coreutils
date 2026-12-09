@@ -298,21 +298,39 @@ int main(int argc, char** argv) {
         if (cu_is_version(path))
             return cu_version("rm");
 
-        if (args.options && cu_arg_is(path, "-f", "--force")) {
-            force = 1;
+        if (args.options && path[0] == '-' && path[1] != '\0') {
+            if (path[1] == '-') {
+                if (__builtin_strcmp(path, "--force") == 0) {
+                    force = 1;
 
-            continue;
-        }
+                    continue;
+                }
 
-        if (args.options &&
-            (cu_arg_is(path, "-r", "--recursive") || cu_arg_is(path, "-R", 0))) {
-            recursive = 1;
+                if (__builtin_strcmp(path, "--recursive") == 0) {
+                    recursive = 1;
 
-            continue;
-        }
+                    continue;
+                }
 
-        if (args.options && path[0] == '-')
+                return cu_error("rm", "unknown option");
+            }
+
+            int known = 1;
+
+            for (const char* option = path + 1; *option != '\0'; ++option) {
+                if (*option == 'f')
+                    force = 1;
+                else if (*option == 'r' || *option == 'R')
+                    recursive = 1;
+                else
+                    known = 0;
+            }
+
+            if (known)
+                continue;
+
             return cu_error("rm", "unknown option");
+        }
 
         ++operands;
 

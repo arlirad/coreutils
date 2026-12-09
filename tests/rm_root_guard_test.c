@@ -186,6 +186,25 @@ int main(void) {
     expect_status("/", rm_program_main(3, remove_root_recursive), 1);
     expect_root_intact();
 
+    char clustered[PATH_MAX];
+    char clustered_file[PATH_MAX];
+
+    if (snprintf(clustered, sizeof clustered, "%s/clustered", directory) >=
+            (int) sizeof clustered ||
+        snprintf(clustered_file, sizeof clustered_file, "%s/file", clustered) >=
+            (int) sizeof clustered_file ||
+        mkdir(clustered, 0755) != 0 || create_file(clustered_file) != 0) {
+        fprintf(stderr, "could not create the clustered-option tree\n");
+
+        failures = 1;
+    }
+    else {
+        char* remove_clustered[] = {"rm", "-rf", clustered, 0};
+
+        expect_status(clustered, rm_program_main(3, remove_clustered), 0);
+        expect_absent(clustered);
+    }
+
     (void) unlink(link);
     (void) rmdir(directory);
 
