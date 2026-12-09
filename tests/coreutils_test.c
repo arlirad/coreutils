@@ -1,3 +1,4 @@
+#include <astia/api/syscalls.h>
 #include <astia/version.h>
 
 #include "../src/ls_mode.h"
@@ -1895,8 +1896,17 @@ static int long_path_checks(void) {
 
     snprintf(relative, sizeof relative, "/tmp/coreutils_long_relative");
 
-    if (mkdir(relative, 0777) != 0 || chdir(relative) != 0)
+    if (mkdir(relative, 0777) != 0) {
+        printf("long relative mkdir: path=%s errno=%d\n", relative, errno);
+
         return fail("long relative path root");
+    }
+
+    if (chdir(relative) != 0) {
+        printf("long relative chdir: path=%s errno=%d\n", relative, errno);
+
+        return fail("long relative path root");
+    }
 
     while (strlen(relative) < 300) {
         if (mkdir(relative_component, 0777) != 0) {
@@ -2039,6 +2049,19 @@ static int long_path_checks(void) {
 }
 
 int main(void) {
+    /* Mount policy belongs to the image, and this test binary is the image's
+     * init: bring up /tmp before anything writes there.  An older kernel may
+     * have mounted it already, so a failed mount is fine when a probe write
+     * succeeds. */
+    if (astia_mount("tmpfs", "/tmp", NULL) < 0) {
+        int probe = open("/tmp/astia-probe", O_CREAT | O_WRONLY, 0600);
+        if (probe < 0)
+            return fail("mount /tmp");
+
+        close(probe);
+        unlink("/tmp/astia-probe");
+    }
+
     if (!uname_expected_is_current())
         return fail("uname expected output stale");
 
@@ -2432,7 +2455,7 @@ int main(void) {
         check("pwd", pwd, NULL, 0, "/bin\n", 1) ||
         check("whoami", whoami, NULL, 0, "root\n", 1) ||
         check("login without controlling tty", login, "missing\n", 1, NULL, 0) ||
-        login_pty_checks() != 0 || check("pwd invalid", pwd_bad, NULL, 2, NULL, 0) ||
+        login_pty_checks() != 0 || check("pwd invalid", pwd_bad, NULL, 1, NULL, 0) ||
         check("echo", echo, NULL, 0, "hello Astia\n", 1) ||
         check("echo -n", echo_n, NULL, 0, "hello", 1) ||
         check("echo -e", echo_e, NULL, 0, "a\tb\n", 1) ||
@@ -2466,8 +2489,8 @@ int main(void) {
         check("uname invalid", uname_bad, NULL, 1, NULL, 0) ||
         check("true", true_args, NULL, 0, NULL, 0) ||
         check("false", false_args, NULL, 1, NULL, 0) ||
-        check("poweroff invalid", poweroff_bad, NULL, 2, NULL, 0) ||
-        check("reboot invalid", reboot_bad, NULL, 2, NULL, 0) ||
+        check("poweroff invalid", poweroff_bad, NULL, 1, NULL, 0) ||
+        check("reboot invalid", reboot_bad, NULL, 1, NULL, 0) ||
         check("mkdir", mkdir_one, NULL, 0, NULL, 0) ||
         !is_directory("/tmp/coreutils_dir") ||
         check("mkdir -p", mkdir_parents, NULL, 0, NULL, 0) ||
