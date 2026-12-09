@@ -2243,9 +2243,15 @@ int main(void) {
     char* cut_multichar[]           = {"cut", "-d", "::", "-f", "1", NULL};
     char* cut_empty_delimiter[]     = {"cut", "-d", "", "-f", "1", NULL};
     char* cut_multibyte[]           = {"cut", "-d", "\xc3\xa9", "-f", "1", NULL};
-    char* tee_file[]                = {"tee", "/tmp/coreutils_tee", NULL};
-    char* whoami[]                  = {"whoami", NULL};
-    char* login[]                   = {"login", NULL};
+    char* cut_only_delimited[]      = {"cut", "-d", ":", "-f", "2", "-s", NULL};
+    char* cut_complement[]          = {"cut", "-d", ":", "-f", "1", "--complement", NULL};
+    char* cut_output_delim[] = {"cut", "-d", ":", "-f", "1,3", "--output-delimiter=-",
+                                NULL};
+    char* cut_bytes[]        = {"cut", "-b", "2-3", NULL};
+    char* cut_chars[]        = {"cut", "-c", "1,3", NULL};
+    char* tee_file[]         = {"tee", "/tmp/coreutils_tee", NULL};
+    char* whoami[]           = {"whoami", NULL};
+    char* login[]            = {"login", NULL};
 
     char* wc_lines_one[]   = {"wc", "-l", "/tmp/coreutils_a", NULL};
     char* wc_lines_files[] = {"wc", "-l", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
@@ -2600,19 +2606,26 @@ int main(void) {
               1) ||
         check("cut combined list", cut_combined_list, "one:two:three\n", 0, "one:three\n",
               1) ||
-        check("cut reversed range", cut_reversed_range, "one:two:three\n", 2, NULL, 0) ||
-        check("cut dash-only range", cut_dash_only, "one:two:three\n", 2, NULL, 0) ||
-        check("cut trailing comma", cut_trailing_comma, "one:two:three\n", 2, NULL, 0) ||
+        check("cut reversed range", cut_reversed_range, "one:two:three\n", 1, NULL, 0) ||
+        check("cut dash-only range", cut_dash_only, "one:two:three\n", 1, NULL, 0) ||
+        check("cut trailing comma", cut_trailing_comma, "one:two:three\n", 1, NULL, 0) ||
         check("cut first field", cut_first_field, "one:two:three\n", 0, "one\n", 1) ||
-        check("cut comma delimiter", cut_comma, "one,two,three\n", 0, "two\n", 1) ||
-        check("cut tab escape", cut_tab_escape, "one\ttwo\n", 0, "two\n", 1) ||
-        check("cut newline escape", cut_newline_escape, "one\ntwo\n", 0, "one\ntwo\n",
+        check("cut only delimited", cut_only_delimited, "one:two:three\n", 0, "two\n",
               1) ||
+        check("cut complement", cut_complement, "one:two:three\n", 0, "two:three\n", 1) ||
+        check("cut output delimiter", cut_output_delim, "one:two:three\n", 0,
+              "one-three\n", 1) ||
+        check("cut bytes", cut_bytes, "one:two:three\n", 0, "ne\n", 1) ||
+        check("cut chars", cut_chars, "one:two:three\n", 0, "oe\n", 1) ||
+        check("cut comma delimiter", cut_comma, "one,two,three\n", 0, "two\n", 1) ||
+        check("cut tab escape", cut_tab_escape, "one\ttwo\n", 1, NULL, 0) ||
+        check("cut newline escape", cut_newline_escape, "one\ntwo\n", 1, NULL, 0) ||
         check("cut literal tab", cut_tab_literal, "one\ttwo\n", 0, "two\n", 1) ||
         check("cut single-byte delimiter", cut_single_byte, "one\xa9two\n", 0, "two\n",
               1) ||
         check("cut multi-character delimiter", cut_multichar, "one::two\n", 1, NULL, 0) ||
-        check("cut empty delimiter", cut_empty_delimiter, "one:two\n", 1, NULL, 0) ||
+        check("cut empty delimiter", cut_empty_delimiter, "one:two\n", 0, "one:two\n",
+              1) ||
         check("cut multibyte delimiter", cut_multibyte, "one\xc3\xa9two\n", 1, NULL, 0) ||
         check("tee", tee_file, "tee input\n", 0, NULL, 0) ||
         !file_equals("/tmp/coreutils_tee", "tee input\n") || 0)

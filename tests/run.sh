@@ -228,8 +228,8 @@ status=0
 "$out/host/env" false || status=$?
 test "$status" -eq 1
 
-# cut -d takes exactly one byte, or one of the \t, \n, and \\ escapes. A
-# multi-byte argument is rejected instead of silently using its first byte.
+# cut -d takes exactly one byte. A multi-byte argument is rejected instead of
+# silently using its first byte; an empty one means the NUL byte.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/cut.c" \
     -o "$out/host/cut"
@@ -239,21 +239,22 @@ cmp "$out/host/cut_comma.expected" "$out/host/cut_comma.out"
 printf 'one:two:three\n' | "$out/host/cut" -d ':' -f 1 >"$out/host/cut_first.out"
 printf 'one\n' >"$out/host/cut_first.expected"
 cmp "$out/host/cut_first.expected" "$out/host/cut_first.out"
-printf 'one\ttwo\n' | "$out/host/cut" -d '\t' -f 2 >"$out/host/cut_tab_escape.out"
-printf 'two\n' >"$out/host/cut_tab_escape.expected"
-cmp "$out/host/cut_tab_escape.expected" "$out/host/cut_tab_escape.out"
+if printf 'one\ttwo\n' | "$out/host/cut" -d '\t' -f 2 >/dev/null 2>&1; then
+    echo "cut accepted a two-character delimiter" >&2
+    exit 1
+fi
 printf 'one\ttwo\n' | "$out/host/cut" -d "$(printf '\t')" -f 2 \
     >"$out/host/cut_tab_literal.out"
 printf 'two\n' >"$out/host/cut_tab_literal.expected"
 cmp "$out/host/cut_tab_literal.expected" "$out/host/cut_tab_literal.out"
-printf 'one\ntwo\n' | "$out/host/cut" -d '\n' -f 1 >"$out/host/cut_newline.out"
-printf 'one\ntwo\n' >"$out/host/cut_newline.expected"
-cmp "$out/host/cut_newline.expected" "$out/host/cut_newline.out"
+printf 'one:two\n' | "$out/host/cut" -d '' -f 1 >"$out/host/cut_empty_delimiter.out"
+printf 'one:two\n' >"$out/host/cut_empty_delimiter.expected"
+cmp "$out/host/cut_empty_delimiter.expected" "$out/host/cut_empty_delimiter.out"
 printf 'one\251two\n' | "$out/host/cut" -d "$(printf '\251')" -f 2 \
     >"$out/host/cut_single_byte.out"
 printf 'two\n' >"$out/host/cut_single_byte.expected"
 cmp "$out/host/cut_single_byte.expected" "$out/host/cut_single_byte.out"
-for cut_delimiter_value in '::' 'ab' '' "$(printf '\303\251')"; do
+for cut_delimiter_value in '::' 'ab' "$(printf '\303\251')"; do
     if printf 'one:two\n' | "$out/host/cut" -d "$cut_delimiter_value" -f 1 \
         >"$out/host/cut_bad.out" 2>"$out/host/cut_bad.err"; then
         echo "cut accepted an invalid delimiter" >&2
@@ -305,9 +306,9 @@ if "$out/host/cut" -d ':' -f 999999999999999999999999 <"$cut_wide.in" \
 else
     status=$?
 fi
-test "$status" -eq 2
+test "$status" -eq 1
 test ! -s "$cut_wide.large.out"
-grep -qF 'cut: field number is too large' "$cut_wide.large.err"
+grep -qF "cut: field number '999999999999999999999999' is too large" "$cut_wide.large.err"
 
 # close() failure injection: link each tool with its main renamed and fail a
 # chosen close() call through the linker's --wrap hook.
