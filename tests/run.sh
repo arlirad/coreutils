@@ -37,6 +37,10 @@ $clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
     "$root/utils/coreutils/tests/ls_layout_test.c" -o "$out/host/ls_layout_test"
 "$out/host/ls_layout_test"
 $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
+    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/ls_color_test.c" \
+    -o "$out/host/ls_color_test"
+"$out/host/ls_color_test"
+$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
     -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/ls_mode_test.c" \
     -o "$out/host/ls_mode_test"
 "$out/host/ls_mode_test"
@@ -390,7 +394,11 @@ printf 'leaf\n' >"$out/host/rm_guard/tree/nested/file"
 test ! -e "$out/host/rm_guard/tree"
 rm -f "$out/host/rm_guard/rootlink"
 rmdir "$out/host/rm_guard"
-mkdir -p "$out/root/bin" "$out/root/sbin" "$out/root/etc"
+# The kernel mounts a tmpfs over /tmp and devfs over /dev and expects the
+# root archive to own both mount points, so stage them like any other
+# directory.
+mkdir -p "$out/root/bin" "$out/root/sbin" "$out/root/etc" "$out/root/tmp" \
+    "$out/root/dev"
 
 # A source operand that starts with '-' is a file when such a file exists.
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
@@ -638,7 +646,7 @@ done
 mkdir -p "$out/root/lib"
 cp "$sysroot/lib/libc.so" "$out/root/lib/libc.so"
 cp "$ld_so" "$out/root/lib/ld.astia.so"
-(cd "$out/root" && find sbin bin etc lib -print |
+(cd "$out/root" && find sbin bin etc lib tmp dev -print |
     "$cpio" -o --format=newc --quiet) >"$out/initrd.cpio"
 
 initrd=$("$root/toolchain/compress-initrd.sh" "$out/initrd.cpio")

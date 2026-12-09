@@ -452,18 +452,49 @@ static int read_all(int fd, char* buffer, size_t capacity) {
     return 0;
 }
 
+/* A colored record spells the level as "\033[32mINFO\033[0m", so drop the
+ * escape sequences before looking for the level marker. */
+static size_t plain_line(const char* line, size_t length, char* result, size_t capacity) {
+    size_t used = 0;
+
+    for (size_t index = 0; index < length && used + 1 < capacity;) {
+        if (line[index] == '\033' && index + 1 < length && line[index + 1] == '[') {
+            index += 2;
+
+            while (index < length && (line[index] < '@' || line[index] > '~')) {
+                ++index;
+            }
+
+            if (index < length)
+                ++index;
+
+            continue;
+        }
+
+        result[used++] = line[index++];
+    }
+
+    result[used] = '\0';
+
+    return used;
+}
+
 static int is_kernel_log_line(const char* line, size_t length) {
-    if (length == 0 || line[0] != '[')
+    char plain[512];
+
+    length = plain_line(line, length, plain, sizeof plain);
+
+    if (length == 0 || plain[0] != '[')
         return 0;
 
     static const char* const markers[] = {" INFO] ", " WARN] ", "ERROR] ", "DEBUG] ",
                                           "PANIC] "};
-    const char*              end       = line + length;
+    const char*              end       = plain + length;
 
     for (size_t marker = 0; marker < sizeof markers / sizeof markers[0]; ++marker) {
         size_t marker_length = strlen(markers[marker]);
 
-        for (const char* cursor = line; cursor + marker_length <= end; ++cursor) {
+        for (const char* cursor = plain; cursor + marker_length <= end; ++cursor) {
             if (memcmp(cursor, markers[marker], marker_length) == 0)
                 return 1;
         }
@@ -2247,7 +2278,6 @@ int main(void) {
         check("cat bare dashdash", cat_dash_only, "bare\n", 0, "bare\n", 1) ||
         check("cat missing after dashdash", cat_dash_missing, NULL, 1, "dashdash file\n",
               1);
-
     if (cat_dash_status != 0)
         return 1;
 

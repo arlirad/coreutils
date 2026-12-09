@@ -1,4 +1,5 @@
 #include "common.h"
+#include "ls_color.h"
 #include "ls_layout.h"
 #include "ls_mode.h"
 #include <sys/ioctl.h>
@@ -57,21 +58,8 @@ static char* duplicate_name(const char* name) {
     return copy;
 }
 
-static const char* color_code(mode_t mode) {
-    if (S_ISDIR(mode))
-        return "\033[34m";
-
-    if (S_ISLNK(mode))
-        return "\033[36m";
-
-    if (S_ISREG(mode) && (mode & (S_IXUSR | S_IXGRP | S_IXOTH)))
-        return "\033[32m";
-
-    return 0;
-}
-
 static int put_name(const char* name, mode_t mode, int has_mode, int color) {
-    const char* code = color && has_mode ? color_code(mode) : 0;
+    const char* code = color && has_mode ? cu_ls_color_code(mode) : 0;
     if (code == 0)
         return cu_puts(name);
 
