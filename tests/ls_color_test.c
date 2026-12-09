@@ -19,8 +19,8 @@ static void expect(const char* what, mode_t mode, const char* expected) {
 int main(void) {
     expect("directory", S_IFDIR | 0755, "\033[34m");
     expect("symlink", S_IFLNK | 0777, "\033[36m");
-    expect("char device", S_IFCHR | 0600, "\033[33m");
-    expect("block device", S_IFBLK | 0600, "\033[33m");
+    expect("char device", S_IFCHR | 0600, "\033[1;33m");
+    expect("block device", S_IFBLK | 0600, "\033[1;33m");
     expect("executable", S_IFREG | 0755, "\033[32m");
     expect("plain file", S_IFREG | 0644, 0);
     expect("fifo", S_IFIFO | 0644, 0);
