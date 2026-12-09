@@ -2060,52 +2060,69 @@ int main(void) {
     if (fork_cow_checks() != 0)
         return 1;
 
-    char* cat_stdin[]        = {"cat", NULL};
-    char* cat_stdin_dash[]   = {"cat", "-", NULL};
-    char* cat_file_stdin[]   = {"cat", "/tmp/coreutils_a", "-", NULL};
-    char* cat_files[]        = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
-    char* cat_missing[]      = {"cat", "/tmp/coreutils_missing", NULL};
-    char* cat_dash_file[]    = {"cat", "--", "-file", NULL};
-    char* cat_dash_dash[]    = {"cat", "--", "--", NULL};
-    char* cat_dash_help[]    = {"cat", "--", "--help", NULL};
-    char* cat_dash_stdin[]   = {"cat", "--", "-", NULL};
-    char* cat_dash_mix[]     = {"cat", "-", "--", "-", NULL};
-    char* cat_dash_literal[] = {"cat", "./-", NULL};
-    char* cat_dash_only[]    = {"cat", "--", NULL};
-    char* cat_dash_missing[] = {"cat", "--", "-missing", "--", NULL};
-    char* head_lines[]       = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
-    char* head_bad[]         = {"head", "-n", NULL};
-    char* head_bad_text[]    = {"head", "-n", "not-a-number", NULL};
-    char* wc_files[]         = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
-    char* wc_bad[]           = {"wc", "--bad", NULL};
-    char* ls_dir[]           = {"ls", "/bin", NULL};
-    char* ls_multi[]         = {"ls", "/bin", "/sbin", NULL};
-    char* ls_two_dirs[]      = {"ls", "/tmp/coreutils_ls_col", "/tmp/coreutils_ls_color",
-                                NULL};
-    char* ls_file_dir[]     = {"ls", "/tmp/coreutils_a", "/tmp/coreutils_ls_empty", NULL};
-    char* ls_bad[]          = {"ls", "--bad", NULL};
-    char* pwd[]             = {"pwd", NULL};
-    char* pwd_bad[]         = {"pwd", "extra", NULL};
-    char* echo[]            = {"echo", "hello", "Astia", NULL};
-    char* echo_n[]          = {"echo", "-n", "hello", NULL};
-    char* env[]             = {"env", NULL};
-    char* env_bad[]         = {"env", "extra", NULL};
-    char* env_sorted[]      = {"env", "-s", NULL};
-    char* env_sorted_long[] = {"env", "--sorted", NULL};
-    char* env_assign[]      = {"env", "A=1", "B=2", "A=3", NULL};
-    char* env_assign_sorted[] = {"env", "-s", "A=1", "B=2", "A=3", NULL};
-    char* env_invalid_name[]  = {"env", "=x", NULL};
-    char* env_exec[]          = {"env", "PATH=/bin", "true", NULL};
-    char* env_missing[]       = {"env", "/no/such/command", NULL};
-    char* env_not_exec[]      = {"env", "/tmp/coreutils_env_noexec", NULL};
-    char* env_false[]         = {"env", "PATH=/bin", "false", NULL};
-    char* env_bad_option[]    = {"env", "--bad", NULL};
-    char* env_empty[]         = {NULL};
-    char* env_known[]         = {"Z=1", "A=2", "M=3", NULL};
-    char* env_duplicates[]    = {"B=2", "A=1", "B=3", NULL};
-    char* uname[]             = {"uname", NULL};
-    char* uname_all[]         = {"uname", "-a", NULL};
-    char* uname_bad[]         = {"uname", "--bad", NULL};
+    char* cat_stdin[]          = {"cat", NULL};
+    char* cat_stdin_dash[]     = {"cat", "-", NULL};
+    char* cat_file_stdin[]     = {"cat", "/tmp/coreutils_a", "-", NULL};
+    char* cat_files[]          = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* cat_missing[]        = {"cat", "/tmp/coreutils_missing", NULL};
+    char* cat_dash_file[]      = {"cat", "--", "-file", NULL};
+    char* cat_dash_dash[]      = {"cat", "--", "--", NULL};
+    char* cat_dash_help[]      = {"cat", "--", "--help", NULL};
+    char* cat_dash_stdin[]     = {"cat", "--", "-", NULL};
+    char* cat_dash_mix[]       = {"cat", "-", "--", "-", NULL};
+    char* cat_dash_literal[]   = {"cat", "./-", NULL};
+    char* cat_dash_only[]      = {"cat", "--", NULL};
+    char* cat_dash_missing[]   = {"cat", "--", "-missing", "--", NULL};
+    char* cat_number[]         = {"cat", "-n", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_number_blank[]   = {"cat", "-b", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_squeeze[]        = {"cat", "-s", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_squeeze_number[] = {"cat", "-ns", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_ends[]           = {"cat", "-E", "/tmp/coreutils_b", NULL};
+    char* cat_show_all[]       = {"cat", "-A", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_tabs[]           = {"cat", "-T", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_nonprinting[]    = {"cat", "-v", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_number_files[]   = {"cat", "-n", "/tmp/coreutils_a", "/tmp/coreutils_b",
+                                  NULL};
+    char* head_lines[]         = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
+    char* head_bad[]           = {"head", "-n", NULL};
+    char* head_bad_text[]      = {"head", "-n", "not-a-number", NULL};
+    char* wc_files[]           = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* wc_bad[]             = {"wc", "--bad", NULL};
+    char* ls_dir[]             = {"ls", "/bin", NULL};
+    char* ls_multi[]           = {"ls", "/bin", "/sbin", NULL};
+    char* ls_two_dirs[] = {"ls", "/tmp/coreutils_ls_col", "/tmp/coreutils_ls_color",
+                           NULL};
+    char* ls_file_dir[] = {"ls", "/tmp/coreutils_a", "/tmp/coreutils_ls_empty", NULL};
+    char* ls_bad[]      = {"ls", "--bad", NULL};
+    char* pwd[]         = {"pwd", NULL};
+    char* pwd_bad[]     = {"pwd", "extra", NULL};
+    char* echo[]        = {"echo", "hello", "Astia", NULL};
+    char* echo_n[]      = {"echo", "-n", "hello", NULL};
+    char* echo_e[]      = {"echo", "-e", "a\\tb", NULL};
+    char* echo_e_hex[]  = {"echo", "-e", "\\x41\\102", NULL};
+    char* echo_ne[]     = {"echo", "-ne", "x\\ty", NULL};
+    char* echo_e_stop[] = {"echo", "-e", "stop\\chere", NULL};
+    char* echo_E[]      = {"echo", "-E", "a\\tb", NULL};
+    char* echo_dash[]   = {"echo", "-", "x", NULL};
+    char* echo_trailing_option[] = {"echo", "hi", "-n", NULL};
+    char* env[]                  = {"env", NULL};
+    char* env_bad[]              = {"env", "extra", NULL};
+    char* env_sorted[]           = {"env", "-s", NULL};
+    char* env_sorted_long[]      = {"env", "--sorted", NULL};
+    char* env_assign[]           = {"env", "A=1", "B=2", "A=3", NULL};
+    char* env_assign_sorted[]    = {"env", "-s", "A=1", "B=2", "A=3", NULL};
+    char* env_invalid_name[]     = {"env", "=x", NULL};
+    char* env_exec[]             = {"env", "PATH=/bin", "true", NULL};
+    char* env_missing[]          = {"env", "/no/such/command", NULL};
+    char* env_not_exec[]         = {"env", "/tmp/coreutils_env_noexec", NULL};
+    char* env_false[]            = {"env", "PATH=/bin", "false", NULL};
+    char* env_bad_option[]       = {"env", "--bad", NULL};
+    char* env_empty[]            = {NULL};
+    char* env_known[]            = {"Z=1", "A=2", "M=3", NULL};
+    char* env_duplicates[]       = {"B=2", "A=1", "B=3", NULL};
+    char* uname[]                = {"uname", NULL};
+    char* uname_all[]            = {"uname", "-a", NULL};
+    char* uname_bad[]            = {"uname", "--bad", NULL};
 
     char* uname_all_machine[]     = {"uname", "-a", "-m", NULL};
     char* uname_machine_all[]     = {"uname", "-m", "-a", NULL};
@@ -2272,6 +2289,8 @@ int main(void) {
     if (put_file("/tmp/coreutils_a", "alpha\n") != 0 ||
         put_file("/tmp/coreutils_b", "beta\ngamma\n") != 0 ||
         put_file("/tmp/coreutils_lines", "one\ntwo\nthree\n") != 0 ||
+        put_file("/tmp/coreutils_cat_blanks", "a\n\n\nb\n") != 0 ||
+        put_file("/tmp/coreutils_cat_controls", "x\ty\r\n\001z\n") != 0 ||
         put_file("/tmp/coreutils_mode", "mode\n") != 0 ||
         put_file("/tmp/-file", "dash file\n") != 0 ||
         put_file("/tmp/--", "dashdash file\n") != 0 ||
@@ -2340,6 +2359,18 @@ int main(void) {
         check("cat stdin dash", cat_stdin_dash, "dashed\n", 0, "dashed\n", 1) ||
         check("cat file and stdin", cat_file_stdin, "tail\n", 0, "alpha\ntail\n", 1) ||
         check("cat files", cat_files, NULL, 0, "alpha\nbeta\ngamma\n", 1) ||
+        check("cat -n", cat_number, NULL, 0, "     1\ta\n     2\t\n     3\t\n     4\tb\n",
+              1) ||
+        check("cat -b", cat_number_blank, NULL, 0, "     1\ta\n\n\n     2\tb\n", 1) ||
+        check("cat -s", cat_squeeze, NULL, 0, "a\n\nb\n", 1) ||
+        check("cat -ns", cat_squeeze_number, NULL, 0, "     1\ta\n     2\t\n     3\tb\n",
+              1) ||
+        check("cat -E", cat_ends, NULL, 0, "beta$\ngamma$\n", 1) ||
+        check("cat -A", cat_show_all, NULL, 0, "x^Iy^M$\n^Az$\n", 1) ||
+        check("cat -T", cat_tabs, NULL, 0, "x^Iy\r\n\001z\n", 1) ||
+        check("cat -v", cat_nonprinting, NULL, 0, "x\ty^M\n^Az\n", 1) ||
+        check("cat -n files", cat_number_files, NULL, 0,
+              "     1\talpha\n     2\tbeta\n     3\tgamma\n", 1) ||
         check("cat missing", cat_missing, NULL, 1, NULL, 0) ||
         check("head -n", head_lines, NULL, 0, "one\ntwo\n", 1) ||
         check("head invalid", head_bad, NULL, 2, NULL, 0) ||
@@ -2380,6 +2411,13 @@ int main(void) {
         login_pty_checks() != 0 || check("pwd invalid", pwd_bad, NULL, 2, NULL, 0) ||
         check("echo", echo, NULL, 0, "hello Astia\n", 1) ||
         check("echo -n", echo_n, NULL, 0, "hello", 1) ||
+        check("echo -e", echo_e, NULL, 0, "a\tb\n", 1) ||
+        check("echo -e hex", echo_e_hex, NULL, 0, "AB\n", 1) ||
+        check("echo -ne", echo_ne, NULL, 0, "x\ty", 1) ||
+        check("echo -e stop", echo_e_stop, NULL, 0, "stop", 1) ||
+        check("echo -E", echo_E, NULL, 0, "a\\tb\n", 1) ||
+        check("echo dash", echo_dash, NULL, 0, "- x\n", 1) ||
+        check("echo trailing option", echo_trailing_option, NULL, 0, "hi -n\n", 1) ||
         check("env", env, NULL, 0, "COREUTILS_TEST=present\n", 0) ||
         check_env("env sorted", env_sorted, env_known, 0, "A=2\nM=3\nZ=1\n", 1) ||
         check_env("env sorted long", env_sorted_long, env_known, 0, "A=2\nM=3\nZ=1\n",
