@@ -207,7 +207,10 @@ int main(int argc, char** argv) {
 
     cat_options options = {0};
 
-    cu_permute_arguments(argc, argv);
+    /* main may run more than once in a host test: restart getopt. */
+    optind = 0;
+
+    cu_permute_arguments(argc, argv, "benstuvAETh", long_options);
 
     int option;
 

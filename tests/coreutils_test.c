@@ -2084,6 +2084,11 @@ int main(void) {
     char* cat_number_files[]   = {"cat", "-n", "/tmp/coreutils_a", "/tmp/coreutils_b",
                                   NULL};
     char* head_lines[]         = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
+    char* head_bytes[]         = {"head", "-c", "4", "/tmp/coreutils_lines", NULL};
+    char* head_elide_lines[]   = {"head", "-n", "-1", "/tmp/coreutils_lines", NULL};
+    char* head_elide_bytes[]   = {"head", "-c", "-2", "/tmp/coreutils_lines", NULL};
+    char* head_obsolete[]      = {"head", "-2", "/tmp/coreutils_lines", NULL};
+    char* head_verbose[]       = {"head", "-v", "/tmp/coreutils_lines", NULL};
     char* head_bad[]           = {"head", "-n", NULL};
     char* head_bad_text[]      = {"head", "-n", "not-a-number", NULL};
     char* wc_files[]           = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
@@ -2248,6 +2253,9 @@ int main(void) {
     char* wc_words_file[]  = {"wc", "-w", "/tmp/coreutils_a", NULL};
     char* wc_words_stdin[] = {"wc", "-w", NULL};
     char* wc_lines_bytes[] = {"wc", "-lc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* wc_chars[]       = {"wc", "-m", "/tmp/coreutils_b", NULL};
+    char* wc_longest[]     = {"wc", "-L", "/tmp/coreutils_b", NULL};
+    char* wc_bytes_long[]  = {"wc", "--bytes", "/tmp/coreutils_a", NULL};
     char* wc_one_char[]    = {"wc", "a", NULL};
     char* wc_dash[]        = {"wc", "-", NULL};
     char* wc_stdin_bare[]  = {"wc", NULL};
@@ -2373,13 +2381,20 @@ int main(void) {
               "     1\talpha\n     2\tbeta\n     3\tgamma\n", 1) ||
         check("cat missing", cat_missing, NULL, 1, NULL, 0) ||
         check("head -n", head_lines, NULL, 0, "one\ntwo\n", 1) ||
-        check("head invalid", head_bad, NULL, 2, NULL, 0) ||
-        check("head invalid number", head_bad_text, NULL, 2, NULL, 0) ||
+        check("head -c", head_bytes, NULL, 0, "one\n", 1) ||
+        check("head -n negative", head_elide_lines, NULL, 0, "one\ntwo\n", 1) ||
+        check("head -c negative", head_elide_bytes, NULL, 0, "one\ntwo\nthre", 1) ||
+        check("head obsolete", head_obsolete, NULL, 0, "one\ntwo\n", 1) ||
+        check("head -v", head_verbose, NULL, 0,
+              "==> /tmp/coreutils_lines <==\none\ntwo\nthree\n", 1) ||
+        check("head invalid", head_bad, NULL, 1, NULL, 0) ||
+        check("head invalid number", head_bad_text, NULL, 1, NULL, 0) ||
         check("wc default files", wc_files, NULL, 0,
-              "1 1 6 /tmp/coreutils_a\n2 2 11 /tmp/coreutils_b\n3 3 17 total\n", 1) ||
+              " 1  1  6 /tmp/coreutils_a\n 2  2 11 /tmp/coreutils_b\n 3  3 17 total\n",
+              1) ||
         check("wc -l file", wc_lines_one, NULL, 0, "1 /tmp/coreutils_a\n", 1) ||
         check("wc -l files", wc_lines_files, NULL, 0,
-              "1 /tmp/coreutils_a\n2 /tmp/coreutils_b\n3 total\n", 1) ||
+              " 1 /tmp/coreutils_a\n 2 /tmp/coreutils_b\n 3 total\n", 1) ||
         check("wc -l stdin", wc_lines_stdin, "alpha\nbeta\n", 0, "2\n", 1) ||
         check("wc -w file", wc_words_file, NULL, 0, "1 /tmp/coreutils_a\n", 1) ||
         check("wc -w vertical tab", wc_words_stdin, "a\vb\n", 0, "2\n", 1) ||
@@ -2387,9 +2402,12 @@ int main(void) {
         check("wc -w carriage return", wc_words_stdin, "a\rb\n", 0, "2\n", 1) ||
         check("wc -w issue separators", wc_words_stdin, "a\vb\f c\n", 0, "3\n", 1) ||
         check("wc -w all separators", wc_stdin_bare, "a\vb\fc\rd e\tf\ng\n", 0,
-              "2 7 14\n", 1) ||
+              " 2  7 14\n", 1) ||
         check("wc -lc files", wc_lines_bytes, NULL, 0,
-              "1 6 /tmp/coreutils_a\n2 11 /tmp/coreutils_b\n3 17 total\n", 1) ||
+              " 1  6 /tmp/coreutils_a\n 2 11 /tmp/coreutils_b\n 3 17 total\n", 1) ||
+        check("wc -m chars", wc_chars, NULL, 0, "11 /tmp/coreutils_b\n", 1) ||
+        check("wc -L longest", wc_longest, NULL, 0, "5 /tmp/coreutils_b\n", 1) ||
+        check("wc --bytes", wc_bytes_long, NULL, 0, "6 /tmp/coreutils_a\n", 1) ||
         check("wc invalid", wc_bad, NULL, 1, NULL, 0) ||
         check("ls directory", ls_dir, NULL, 0, "cat\n", 0) ||
         check("ls multiple", ls_multi, NULL, 0, "/bin:\n", 0) ||

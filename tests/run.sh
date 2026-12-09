@@ -109,10 +109,10 @@ fi
 grep -qF 'wc: a' "$out/host/wc_missing.err"
 test ! -s "$out/host/wc_missing.out"
 printf 'dash\n' | "$out/host/wc" - >"$out/host/wc_dash.out"
-printf '1 1 5 -\n' >"$out/host/wc_dash.expected"
+printf '      1       1       5 -\n' >"$out/host/wc_dash.expected"
 cmp "$out/host/wc_dash.expected" "$out/host/wc_dash.out"
 printf 'bare\n' | "$out/host/wc" >"$out/host/wc_bare.out"
-printf '1 1 5\n' >"$out/host/wc_bare.expected"
+printf '      1       1       5\n' >"$out/host/wc_bare.expected"
 cmp "$out/host/wc_bare.expected" "$out/host/wc_bare.out"
 
 # wc -w: the C locale counts vertical tab and form feed as white space, just
@@ -120,8 +120,9 @@ cmp "$out/host/wc_bare.expected" "$out/host/wc_bare.out"
 printf 'a\vb\f c\n' | "$out/host/wc" -w >"$out/host/wc_words_issue.out"
 printf '3\n' >"$out/host/wc_words_issue.expected"
 cmp "$out/host/wc_words_issue.expected" "$out/host/wc_words_issue.out"
-for wc_separator in 'a\vb:1 2 4' 'a\fb:1 2 4' 'a\rb:1 2 4' \
-    'a\vb\fc\rd e\tf\ng:2 7 14'; do
+for wc_separator in 'a\vb:      1       2       4' 'a\fb:      1       2       4' \
+    'a\rb:      1       2       4' \
+    'a\vb\fc\rd e\tf\ng:      2       7      14'; do
     printf '%b\n' "${wc_separator%%:*}" | "$out/host/wc" >"$out/host/wc_separator.out"
     printf '%s\n' "${wc_separator#*:}" >"$out/host/wc_separator.expected"
     cmp "$out/host/wc_separator.expected" "$out/host/wc_separator.out"
@@ -345,6 +346,7 @@ $clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
     -Wl,--wrap=read
 "$out/host/read_retry_test"
 $clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/kernel/include" \
+    -I "$root/kernel/include/arch/x86_64" \
     "$root/utils/coreutils/tests/ps_state_test.c" -o "$out/host/ps_state_test"
 "$out/host/ps_state_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function -pthread \

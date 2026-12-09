@@ -1,6 +1,7 @@
 #pragma once
 
 #include <errno.h>
+#include <getopt.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,41 +56,100 @@ static int cu_write_all(int fd, const void* data, size_t length) {
 
 /* GNU getopt permutes: options may follow operands.  The Astia getopt stops at
  * the first non-option, so move the options (and the "--" terminator) ahead of
- * the operands, keeping the relative order of both groups. */
-static void cu_permute_arguments(int argc, char** argv) {
+ * the operands, keeping the relative order of both groups.  An option's
+ * separate argument travels with it, which needs the same OPTSTRING and
+ * LONG_OPTIONS the tool passes to getopt_long. */
+static void cu_permute_arguments(int argc, char** argv, const char* optstring,
+                                 const struct option* long_options) {
     if (argc <= 2)
         return;
 
     char** ordered = malloc((size_t) argc * sizeof(char*));
-    if (ordered == NULL)
+    int*   kind    = malloc((size_t) argc * sizeof(int));
+
+    if (ordered == NULL || kind == NULL) {
+        free(ordered);
+        free(kind);
+
         return;
-
-    size_t next            = 0;
-    int    terminator_seen = 0;
-
-    ordered[next++] = argv[0];
-
-    for (int index = 1; index < argc; ++index) {
-        if (terminator_seen || argv[index][0] != '-' || argv[index][1] == '\0')
-            continue;
-
-        ordered[next++] = argv[index];
-
-        if (strcmp(argv[index], "--") == 0)
-            terminator_seen = 1;
     }
 
-    terminator_seen = 0;
+    const char* short_options = optstring;
+
+    while (*short_options == ':' || *short_options == '+' || *short_options == '-') {
+        ++short_options;
+    }
+
+    int after_terminator = 0;
+
+    kind[0] = 0;
 
     for (int index = 1; index < argc; ++index) {
-        if (!terminator_seen && argv[index][0] == '-' && argv[index][1] != '\0') {
-            if (strcmp(argv[index], "--") == 0)
-                terminator_seen = 1;
+        char* argument = argv[index];
+
+        if (after_terminator || argument[0] != '-' || argument[1] == '\0') {
+            kind[index] = 0;
 
             continue;
         }
 
-        ordered[next++] = argv[index];
+        kind[index] = 1;
+
+        if (argument[1] == '-') {
+            if (argument[2] == '\0') {
+                after_terminator = 1;
+
+                continue;
+            }
+
+            const char* equals = strchr(argument + 2, '=');
+
+            size_t length =
+                equals != NULL ? (size_t) (equals - argument - 2) : strlen(argument + 2);
+            int needs = 0;
+
+            if (equals == NULL && long_options != NULL) {
+                for (int entry = 0; long_options[entry].name != NULL; ++entry) {
+                    if (strlen(long_options[entry].name) == length &&
+                        strncmp(long_options[entry].name, argument + 2, length) == 0) {
+                        needs = long_options[entry].has_arg == required_argument;
+
+                        break;
+                    }
+                }
+            }
+
+            if (needs && index + 1 < argc)
+                kind[++index] = 2;
+
+            continue;
+        }
+
+        for (int position = 1; argument[position] != '\0'; ++position) {
+            const char* spec = strchr(short_options, argument[position]);
+
+            if (spec == NULL || spec[1] != ':')
+                continue;
+
+            if (argument[position + 1] == '\0' && index + 1 < argc)
+                kind[++index] = 2;
+
+            break;
+        }
+    }
+
+    size_t next = 0;
+
+    ordered[next++] = argv[0];
+
+    for (int index = 1; index < argc; ++index) {
+        if (kind[index] != 0)
+            ordered[next++] = argv[index];
+    }
+
+    for (int index = 1; index < argc; ++index) {
+        if (kind[index] == 0)
+            ordered[next++] = argv[index];
     }
 
     for (int index = 1; index < argc; ++index) {
@@ -97,6 +157,7 @@ static void cu_permute_arguments(int argc, char** argv) {
     }
 
     free(ordered);
+    free(kind);
 }
 
 static char* cu_child_path(const char* parent, const char* name) {
