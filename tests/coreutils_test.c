@@ -1490,20 +1490,57 @@ static int chmod_symlink_checks(void) {
 }
 
 static int id_checks(void) {
-    char* id[]         = {"id", NULL};
-    char* id_help[]    = {"id", "--help", NULL};
-    char* id_version[] = {"id", "--version", NULL};
-    gid_t groups[2]    = {1000, 10};
+    char* id[]                 = {"id", NULL};
+    char* id_all[]             = {"id", "-a", NULL};
+    char* id_user[]            = {"id", "-u", NULL};
+    char* id_user_name[]       = {"id", "-un", NULL};
+    char* id_group[]           = {"id", "-g", NULL};
+    char* id_group_name[]      = {"id", "-gn", NULL};
+    char* id_groups[]          = {"id", "-G", NULL};
+    char* id_groups_name[]     = {"id", "-Gn", NULL};
+    char* id_zero_user[]       = {"id", "-zu", NULL};
+    char* id_context[]         = {"id", "-Z", NULL};
+    char* id_user_operand[]    = {"id", "user", NULL};
+    char* id_numeric_operand[] = {"id", "1000", NULL};
+    char* id_missing_user[]    = {"id", "nosuchuser", NULL};
+    char* id_two_choices[]     = {"id", "-u", "-g", NULL};
+    char* id_name_only[]       = {"id", "-n", NULL};
+    char* id_zero_default[]    = {"id", "-z", NULL};
+    char* id_help[]            = {"id", "--help", NULL};
+    char* id_version[]         = {"id", "--version", NULL};
+    gid_t groups[2]            = {1000, 10};
 
     if (check("id newline", id, NULL, 0, "uid=0(root) gid=0(root) groups=0(root)\n", 1) !=
-        0)
+            0 ||
+        check("id -a ignored", id_all, NULL, 0,
+              "uid=0(root) gid=0(root) groups=0(root)\n", 1) != 0 ||
+        check("id -u", id_user, NULL, 0, "0\n", 1) != 0 ||
+        check("id -un", id_user_name, NULL, 0, "root\n", 1) != 0 ||
+        check("id -g", id_group, NULL, 0, "0\n", 1) != 0 ||
+        check("id -gn", id_group_name, NULL, 0, "root\n", 1) != 0 ||
+        check("id -G", id_groups, NULL, 0, "0\n", 1) != 0 ||
+        check("id -Gn", id_groups_name, NULL, 0, "root\n", 1) != 0 ||
+        check("id user", id_user_operand, NULL, 0,
+              "uid=1000(user) gid=1000(users) groups=1000(users)\n", 1) != 0 ||
+        check("id 1000", id_numeric_operand, NULL, 0,
+              "uid=1000(user) gid=1000(users) groups=1000(users)\n", 1) != 0 ||
+        check("id missing user", id_missing_user, NULL, 1, NULL, 0) != 0 ||
+        check("id -Z", id_context, NULL, 1, NULL, 0) != 0 ||
+        check("id two choices", id_two_choices, NULL, 1, NULL, 0) != 0 ||
+        check("id name only", id_name_only, NULL, 1, NULL, 0) != 0 ||
+        check("id zero default", id_zero_default, NULL, 1, NULL, 0) != 0)
         return 1;
 
     if (setgroups(2, groups) != 0)
         return fail("id supplementary setup");
 
     int rc = check("id groups newline", id, NULL, 0,
-                   "uid=0(root) gid=0(root) groups=0(root),1000(users),10(10)\n", 1);
+                   "uid=0(root) gid=0(root) groups=0(root),1000(users),10\n", 1);
+    if (rc == 0)
+        rc = check("id -G groups", id_groups, NULL, 0, "0 1000 10\n", 1);
+
+    if (rc == 0)
+        rc = check("id -Gn groups", id_groups_name, NULL, 1, "root users 10\n", 1);
 
     if (setgroups(0, NULL) != 0)
         return fail("id supplementary restore");
@@ -1511,9 +1548,21 @@ static int id_checks(void) {
     if (rc != 0)
         return 1;
 
-    if (check("id help newline", id_help, NULL, 0,
-              "Usage: id\n\nPrint the effective UID, GID, and supplementary groups.\n",
-              1) != 0)
+    if (check("id -zu", id_zero_user, NULL, 0, "0", 0) != 0)
+        return 1;
+
+    char zero_output[4] = {0};
+    int  zero_fd        = open("/tmp/coreutils_stdout", O_RDONLY);
+    long zero_count = zero_fd >= 0 ? read(zero_fd, zero_output, sizeof zero_output) : -1;
+
+    if (zero_fd >= 0)
+        close(zero_fd);
+
+    if (zero_count != 2 || zero_output[0] != '0' || zero_output[1] != '\0')
+        return fail("id -zu NUL delimiter");
+
+    if (check("id help newline", id_help, NULL, 0, "Usage: id [OPTION]... [USER]...",
+              0) != 0)
         return 1;
 
     return check("id version newline", id_version, NULL, 0, "id (Astia coreutils) 0.1\n",
