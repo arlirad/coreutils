@@ -2195,6 +2195,13 @@ int main(void) {
     char* rm_recursive[]         = {"rm", "-r", "/tmp/coreutils_dir", NULL};
     char* rm_tree[]              = {"rm", "-r", "/tmp/coreutils_tree_copy", NULL};
     char* rm_tree_bad[]          = {"rm", "-r", "/tmp/coreutils_tree_copy", NULL};
+    char* rm_verbose[]           = {"rm", "-v", "/tmp/coreutils_rm_verbose", NULL};
+    char* rm_prompt_no[]         = {"rm", "-i", "/tmp/coreutils_rm_prompt", NULL};
+    char* rm_prompt_yes[]        = {"rm", "-i", "/tmp/coreutils_rm_prompt", NULL};
+    char* rm_empty_dir[]         = {"rm", "-d", "/tmp/coreutils_rm_empty", NULL};
+    char* rm_full_dir[]          = {"rm", "-d", "/tmp/coreutils_rm_full", NULL};
+    char* rm_once_no[]           = {"rm", "-rI", "/tmp/coreutils_rm_once", NULL};
+    char* rm_once_yes[]          = {"rm", "-rI", "/tmp/coreutils_rm_once", NULL};
     char* chmod_octal[]          = {"chmod", "600", "/tmp/coreutils_mode", NULL};
     char* chmod_symbolic[]       = {"chmod", "u+x,g-w,o=rx", "/tmp/coreutils_mode", NULL};
     char* chmod_recursive[]      = {"chmod", "-R", "640", "/tmp/coreutils_tree", NULL};
@@ -2332,7 +2339,14 @@ int main(void) {
         put_file("/tmp/-file", "dash file\n") != 0 ||
         put_file("/tmp/--", "dashdash file\n") != 0 ||
         put_file("/tmp/--help", "help file\n") != 0 ||
-        put_file("/tmp/-", "dash name\n") != 0)
+        put_file("/tmp/-", "dash name\n") != 0 ||
+        put_file("/tmp/coreutils_rm_verbose", "verbose\n") != 0 ||
+        put_file("/tmp/coreutils_rm_prompt", "prompt\n") != 0 ||
+        mkdir("/tmp/coreutils_rm_empty", 0777) != 0 ||
+        mkdir("/tmp/coreutils_rm_full", 0777) != 0 ||
+        put_file("/tmp/coreutils_rm_full/child", "child\n") != 0 ||
+        mkdir("/tmp/coreutils_rm_once", 0777) != 0 ||
+        put_file("/tmp/coreutils_rm_once/child", "child\n") != 0)
         return fail("fixture setup");
 
     if (put_file("/tmp/coreutils_mode_src", "mode\n") != 0 ||
@@ -2559,6 +2573,20 @@ int main(void) {
         check("rm -f no operands", rm_force_empty, NULL, 0, NULL, 0) ||
         check("rm dangling symlink", rm_dangling, NULL, 0, NULL, 0) ||
         check("rm recursive", rm_recursive, NULL, 0, NULL, 0) ||
+        check("rm -v", rm_verbose, NULL, 0, "removed '/tmp/coreutils_rm_verbose'\n", 1) ||
+        is_file("/tmp/coreutils_rm_verbose") ||
+        check("rm -i decline", rm_prompt_no, "n\n", 0, NULL, 0) ||
+        !is_file("/tmp/coreutils_rm_prompt") ||
+        check("rm -i accept", rm_prompt_yes, "y\n", 0, NULL, 0) ||
+        is_file("/tmp/coreutils_rm_prompt") ||
+        check("rm -d empty", rm_empty_dir, NULL, 0, NULL, 0) ||
+        is_directory("/tmp/coreutils_rm_empty") ||
+        check("rm -d nonempty", rm_full_dir, NULL, 1, NULL, 0) ||
+        !is_directory("/tmp/coreutils_rm_full") ||
+        check("rm -rI decline", rm_once_no, "n\n", 0, NULL, 0) ||
+        !is_directory("/tmp/coreutils_rm_once") ||
+        check("rm -rI accept", rm_once_yes, "y\n", 0, NULL, 0) ||
+        is_directory("/tmp/coreutils_rm_once") ||
         check("chmod octal", chmod_octal, NULL, 0, NULL, 0) ||
         !has_mode("/tmp/coreutils_mode", 0600) ||
         check("chmod symbolic", chmod_symbolic, NULL, 0, NULL, 0) ||
