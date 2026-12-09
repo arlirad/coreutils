@@ -37,6 +37,10 @@ $clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
     "$root/utils/coreutils/tests/ls_layout_test.c" -o "$out/host/ls_layout_test"
 "$out/host/ls_layout_test"
 $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
+    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/ls_color_test.c" \
+    -o "$out/host/ls_color_test"
+"$out/host/ls_color_test"
+$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
     -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/ls_mode_test.c" \
     -o "$out/host/ls_mode_test"
 "$out/host/ls_mode_test"
