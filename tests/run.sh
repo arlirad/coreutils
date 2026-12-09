@@ -394,7 +394,9 @@ printf 'leaf\n' >"$out/host/rm_guard/tree/nested/file"
 test ! -e "$out/host/rm_guard/tree"
 rm -f "$out/host/rm_guard/rootlink"
 rmdir "$out/host/rm_guard"
-mkdir -p "$out/root/bin" "$out/root/sbin" "$out/root/etc"
+# The kernel mounts a tmpfs over /tmp and expects the root archive to own
+# the mount point, so stage it like any other directory.
+mkdir -p "$out/root/bin" "$out/root/sbin" "$out/root/etc" "$out/root/tmp"
 
 # A source operand that starts with '-' is a file when such a file exists.
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
@@ -642,7 +644,7 @@ done
 mkdir -p "$out/root/lib"
 cp "$sysroot/lib/libc.so" "$out/root/lib/libc.so"
 cp "$ld_so" "$out/root/lib/ld.astia.so"
-(cd "$out/root" && find sbin bin etc lib -print |
+(cd "$out/root" && find sbin bin etc lib tmp -print |
     "$cpio" -o --format=newc --quiet) >"$out/initrd.cpio"
 
 initrd=$("$root/toolchain/compress-initrd.sh" "$out/initrd.cpio")
