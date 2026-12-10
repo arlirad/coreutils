@@ -46,8 +46,15 @@ static int print_cwd(void) {
 }
 
 int main(int argc, char** argv) {
+    static const cu_option options[] = {
+        {'h', "help", NULL, "display this help and exit"},
+        {0, "version", NULL, "output version information and exit"},
+    };
+
     if (argc == 2 && cu_is_help(argv[1]))
-        return cu_help("pwd", "", "Print the name of the current working directory.");
+        return cu_help_options("pwd", "",
+                               "Print the name of the current working directory.",
+                               options, sizeof options / sizeof options[0]);
 
     if (argc == 2 && cu_is_version(argv[1]))
         return cu_version("pwd");

@@ -389,7 +389,8 @@ static int cu_usage(const char* name, const char* synopsis) {
 
     cu_puts_fd(CU_STDERR, "\n");
 
-    return 2;
+    /* The standard utilities use EXIT_FAILURE for usage errors. */
+    return 1;
 }
 
 static int cu_help(const char* name, const char* synopsis, const char* details) {
@@ -406,6 +407,126 @@ static int cu_help(const char* name, const char* synopsis, const char* details) 
     cu_puts_fd(CU_STDOUT, "\n");
 
     return 0;
+}
+
+/* One row of a utility's option table for cu_help_options.  SHORT_NAME is 0
+ * for a long-only option, LONG_NAME is NULL for a short-only one, and
+ * ARGUMENT is the placeholder (already bracketed when optional) or NULL. */
+typedef struct {
+    char        short_name;
+    const char* long_name;
+    const char* argument;
+    const char* description;
+} cu_option;
+
+static size_t cu_option_prefix(const cu_option* option, char* buffer, size_t capacity) {
+    size_t used = 0;
+
+    if (option->short_name != 0) {
+        if (used + 1 < capacity)
+            buffer[used++] = '-';
+
+        if (used + 1 < capacity)
+            buffer[used++] = option->short_name;
+
+        if (option->long_name != NULL) {
+            if (used + 2 < capacity) {
+                buffer[used++] = ',';
+                buffer[used++] = ' ';
+            }
+        }
+    }
+    else if (option->long_name != NULL) {
+        /* Align a long-only option under the long name of "-x, --name". */
+        for (int space = 0; space < 4 && used + 1 < capacity; ++space) {
+            buffer[used++] = ' ';
+        }
+    }
+
+    if (option->long_name != NULL) {
+        for (int dash = 0; dash < 2 && used + 1 < capacity; ++dash) {
+            buffer[used++] = '-';
+        }
+
+        for (const char* cursor = option->long_name;
+             *cursor != '\0' && used + 1 < capacity;) {
+            buffer[used++] = *cursor++;
+        }
+    }
+
+    if (option->argument != NULL) {
+        char separator = option->long_name != NULL ? '=' : ' ';
+
+        if (used + 1 < capacity)
+            buffer[used++] = separator;
+
+        for (const char* cursor = option->argument;
+             *cursor != '\0' && used + 1 < capacity;) {
+            buffer[used++] = *cursor++;
+        }
+    }
+
+    buffer[used] = '\0';
+
+    return used;
+}
+
+static int cu_print_options(const cu_option* options, size_t count) {
+    size_t width = 0;
+
+    for (size_t index = 0; index < count; ++index) {
+        char   prefix[96];
+        size_t length = cu_option_prefix(&options[index], prefix, sizeof prefix);
+
+        if (length > width)
+            width = length;
+    }
+
+    for (size_t index = 0; index < count; ++index) {
+        char   prefix[96];
+        size_t length = cu_option_prefix(&options[index], prefix, sizeof prefix);
+
+        if (cu_puts_fd(CU_STDOUT, "  ") < 0 ||
+            cu_write_all(CU_STDOUT, prefix, length) < 0)
+            return -1;
+
+        for (size_t pad = length; pad < width + 2; ++pad) {
+            if (cu_puts_fd(CU_STDOUT, " ") < 0)
+                return -1;
+        }
+
+        if (cu_puts_fd(CU_STDOUT, options[index].description) < 0 ||
+            cu_puts_fd(CU_STDOUT, "\n") < 0)
+            return -1;
+    }
+
+    return 0;
+}
+
+static int cu_help_options(const char* name, const char* synopsis, const char* details,
+                           const cu_option* options, size_t count) {
+    cu_puts_fd(CU_STDOUT, "Usage: ");
+    cu_puts_fd(CU_STDOUT, name);
+
+    if (synopsis != NULL && synopsis[0] != '\0') {
+        cu_puts_fd(CU_STDOUT, " ");
+        cu_puts_fd(CU_STDOUT, synopsis);
+    }
+
+    cu_puts_fd(CU_STDOUT, "\n\n");
+
+    if (details != NULL && details[0] != '\0') {
+        cu_puts_fd(CU_STDOUT, details);
+        cu_puts_fd(CU_STDOUT, "\n\n");
+    }
+
+    return cu_print_options(options, count) < 0 ? 1 : 0;
+}
+
+static void cu_try_help(const char* name) {
+    cu_puts_fd(CU_STDERR, "Try '");
+    cu_puts_fd(CU_STDERR, name);
+    cu_puts_fd(CU_STDERR, " --help' for more information.\n");
 }
 
 static int cu_version(const char* name) {
