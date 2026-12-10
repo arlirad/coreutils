@@ -59,6 +59,14 @@ static int put_file(const char* path, const char* text) {
     return fclose(file);
 }
 
+static int same_mtime(const char* left, const char* right) {
+    struct stat first;
+    struct stat second;
+
+    return stat(left, &first) == 0 && stat(right, &second) == 0 &&
+           first.st_mtime == second.st_mtime;
+}
+
 static int is_file(const char* path) {
     struct stat info;
 
@@ -2196,7 +2204,13 @@ int main(void) {
     char* touch_access_only[] = {"touch", "-a", "/tmp/coreutils_touch", NULL};
     char* touch_modify[]      = {"touch", "-m", "/tmp/coreutils_touch", NULL};
     char* touch_both[]        = {"touch", "-a", "-m", "/tmp/coreutils_touch", NULL};
-    char* cp_file[]           = {"cp", "/tmp/coreutils_a", "/tmp/coreutils_copy", NULL};
+    char* touch_date[]        = {"touch", "-d", "2020-01-02 03:04:05",
+                                 "/tmp/coreutils_touch_date", NULL};
+    char* touch_stamp[] = {"touch", "-t", "202001020304.05", "/tmp/coreutils_touch_stamp",
+                           NULL};
+    char* touch_reference[] = {"touch", "-r", "/tmp/coreutils_touch_date",
+                               "/tmp/coreutils_touch_ref", NULL};
+    char* cp_file[]         = {"cp", "/tmp/coreutils_a", "/tmp/coreutils_copy", NULL};
     char* cp_mode[] = {"cp", "/tmp/coreutils_mode_src", "/tmp/coreutils_mode_copy", NULL};
     char* cp_self[] = {"cp", "/tmp/coreutils_a", "/tmp/coreutils_a", NULL};
     char* cp_hardlink[]  = {"cp", "/tmp/coreutils_a", "/tmp/coreutils_cp_hard", NULL};
@@ -2557,6 +2571,12 @@ int main(void) {
         check("touch access", touch_access_only, NULL, 0, NULL, 0) ||
         check("touch modify", touch_modify, NULL, 0, NULL, 0) ||
         check("touch access and modify", touch_both, NULL, 0, NULL, 0) ||
+        check("touch -d", touch_date, NULL, 0, NULL, 0) ||
+        !is_file("/tmp/coreutils_touch_date") ||
+        check("touch -t", touch_stamp, NULL, 0, NULL, 0) ||
+        !same_mtime("/tmp/coreutils_touch_date", "/tmp/coreutils_touch_stamp") ||
+        check("touch -r", touch_reference, NULL, 0, NULL, 0) ||
+        !same_mtime("/tmp/coreutils_touch_date", "/tmp/coreutils_touch_ref") ||
         link("/tmp/coreutils_a", "/tmp/coreutils_cp_hard") != 0 ||
         check("cp same file", cp_self, NULL, 1, NULL, 0) ||
         !file_equals("/tmp/coreutils_a", "alpha\n") ||
