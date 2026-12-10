@@ -1,10 +1,13 @@
 #include "common.h"
+#include "ls_mode.h"
 #include "mode.h"
 #include <sys/stat.h>
 
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <getopt.h>
+#include <stdio.h>
 #include <string.h>
 
 #ifndef ASTIA_CHMOD_TEST_HOOK
@@ -12,30 +15,84 @@
     ((void) (dirfd), (void) (name), (void) (fd))
 #endif
 
+static int    changes_only;
+static int    force_quiet;
+static int    verbose_changes;
+static int    exact_mode_valid;
+static mode_t exact_mode;
+static int    preserve_root = 1;
+
 /* Read permission is the price of a descriptor that fchmod() accepts: the
  * libc has no O_PATH, and Linux rejects fchmod() on an O_PATH descriptor.
  * O_NONBLOCK keeps opening a FIFO from blocking the walk. */
 #define CU_OPEN_FLAGS (O_RDONLY | O_CLOEXEC | O_NONBLOCK)
 
 typedef struct {
-    DIR* directory;
-    int  fd;
+    DIR*  directory;
+    int   fd;
+    char* path;
 } chmod_frame;
+
+/* -f silences the diagnostic but not the failure. */
+static int report_error(const char* detail) {
+    if (!force_quiet)
+        cu_error("chmod", detail);
+
+    return 1;
+}
 
 static int close_with_error(int fd, int saved_errno) {
     close(fd);
 
     errno = saved_errno;
 
-    return cu_error("chmod", strerror(errno));
+    return report_error(strerror(errno));
+}
+
+static void report_mode(const char* path, mode_t before, mode_t after) {
+    if (!verbose_changes && !changes_only)
+        return;
+
+    const int changed = (before & CU_PERMS) != after;
+
+    if (!changed && !verbose_changes)
+        return;
+
+    char old_string[11];
+    char new_string[11];
+
+    cu_ls_mode_string(before, old_string);
+    cu_ls_mode_string(after, new_string);
+
+    char buffer[16];
+
+    cu_puts_fd(CU_STDOUT, "mode of '");
+    cu_puts_fd(CU_STDOUT, path);
+    cu_puts_fd(CU_STDOUT, changed ? "' changed from " : "' retained as ");
+
+    snprintf(buffer, sizeof buffer, "%04o", (unsigned) (before & CU_PERMS));
+    cu_puts_fd(CU_STDOUT, buffer);
+    cu_puts_fd(CU_STDOUT, " (");
+    cu_puts_fd(CU_STDOUT, old_string + 1);
+
+    if (changed) {
+        cu_puts_fd(CU_STDOUT, ") to ");
+
+        snprintf(buffer, sizeof buffer, "%04o", (unsigned) after);
+        cu_puts_fd(CU_STDOUT, buffer);
+        cu_puts_fd(CU_STDOUT, " (");
+        cu_puts_fd(CU_STDOUT, new_string + 1);
+    }
+
+    cu_puts_fd(CU_STDOUT, ")\n");
 }
 
 /* Change the node the descriptor is bound to, never a pathname that may have
  * been replaced since the walk classified it.  The descriptor is always
  * consumed: a directory adopts it through fdopendir(), everything else is
  * closed before returning. */
-static int change_descriptor(int fd, const char* mode_text, int recursive,
-                             cu_stack* frames) {
+static int change_descriptor(int fd, const char* display, const char* mode_text,
+                             int recursive, cu_stack* frames) {
     struct stat info;
 
     if (fstat(fd, &info) < 0)
@@ -49,8 +106,11 @@ static int change_descriptor(int fd, const char* mode_text, int recursive,
 
     mode_t mode;
 
-    if (cu_parse_mode(mode_text, info.st_mode & CU_PERMS, S_ISDIR(info.st_mode), &mode) !=
-        0) {
+    if (exact_mode_valid) {
+        mode = exact_mode;
+    }
+    else if (cu_parse_mode(mode_text, info.st_mode & CU_PERMS, S_ISDIR(info.st_mode),
+                           &mode) != 0) {
         close(fd);
 
         return cu_error("chmod", "invalid mode");
@@ -59,7 +119,9 @@ static int change_descriptor(int fd, const char* mode_text, int recursive,
     int status = 0;
 
     if (fchmod(fd, mode) < 0)
-        status = cu_error("chmod", strerror(errno));
+        status = report_error(strerror(errno));
+    else
+        report_mode(display, info.st_mode & CU_PERMS, mode);
 
     if (!recursive || !S_ISDIR(info.st_mode)) {
         close(fd);
@@ -71,9 +133,10 @@ static int change_descriptor(int fd, const char* mode_text, int recursive,
     if (directory == 0)
         return status | close_with_error(fd, errno);
 
-    chmod_frame frame = {directory, fd};
+    chmod_frame frame = {directory, fd, strdup(display)};
 
-    if (cu_stack_push(frames, &frame) < 0) {
+    if (frame.path == NULL || cu_stack_push(frames, &frame) < 0) {
+        free(frame.path);
         closedir(directory);
 
         return status | cu_error("chmod", "out of memory");
@@ -93,7 +156,27 @@ static int open_operand(const char* path) {
     return fd;
 }
 
+static int is_root_operand(const char* path) {
+    struct stat info;
+
+    if (lstat(path, &info) < 0 || !S_ISDIR(info.st_mode))
+        return 0;
+
+    char* resolved = realpath(path, 0);
+    if (resolved == 0)
+        return 0;
+
+    int result = strcmp(resolved, "/") == 0;
+
+    free(resolved);
+
+    return result;
+}
+
 static int change_tree(const char* path, const char* mode_text, int recursive) {
+    if (recursive && preserve_root && is_root_operand(path))
+        return cu_error("chmod", "it is dangerous to operate recursively on '/'");
+
     cu_stack frames;
 
     cu_stack_init(&frames, sizeof(chmod_frame));
@@ -103,9 +186,9 @@ static int change_tree(const char* path, const char* mode_text, int recursive) {
     int root = open_operand(path);
 
     if (root < 0)
-        status = cu_error("chmod", strerror(errno));
+        status = report_error(strerror(errno));
     else
-        status = change_descriptor(root, mode_text, recursive, &frames);
+        status = change_descriptor(root, path, mode_text, recursive, &frames);
 
     while (frames.count != 0) {
         chmod_frame* frame = (chmod_frame*) cu_stack_top(&frames);
@@ -116,9 +199,10 @@ static int change_tree(const char* path, const char* mode_text, int recursive) {
 
         if (entry == 0) {
             if (errno != 0)
-                status |= cu_error("chmod", strerror(errno));
+                status |= report_error(strerror(errno));
 
             closedir(frame->directory);
+            free(frame->path);
             cu_stack_pop(&frames);
 
             continue;
@@ -130,7 +214,7 @@ static int change_tree(const char* path, const char* mode_text, int recursive) {
         struct stat pending;
 
         if (fstatat(frame->fd, entry->d_name, &pending, AT_SYMLINK_NOFOLLOW) < 0) {
-            status |= cu_error("chmod", strerror(errno));
+            status |= report_error(strerror(errno));
 
             continue;
         }
@@ -149,14 +233,20 @@ static int change_tree(const char* path, const char* mode_text, int recursive) {
         int child = openat(frame->fd, entry->d_name, flags);
         if (child < 0) {
             if (errno != ELOOP)
-                status |= cu_error("chmod", strerror(errno));
+                status |= report_error(strerror(errno));
 
             continue;
         }
 
         ASTIA_CHMOD_TEST_HOOK(frame->fd, entry->d_name, child);
 
-        status |= change_descriptor(child, mode_text, recursive, &frames);
+        char* child_path = cu_child_path(frame->path, entry->d_name);
+        if (child_path == NULL)
+            status |= cu_error("chmod", "out of memory");
+        else
+            status |= change_descriptor(child, child_path, mode_text, recursive, &frames);
+
+        free(child_path);
     }
 
     cu_stack_destroy(&frames);
@@ -164,55 +254,189 @@ static int change_tree(const char* path, const char* mode_text, int recursive) {
     return status;
 }
 
+static int print_help(void) {
+    static const cu_option options[] = {
+        {'c', "changes", NULL, "like verbose but report only when a change is made"},
+        {'f', "silent", NULL, "suppress most error messages"},
+        {'v', "verbose", NULL, "output a diagnostic for every file processed"},
+        {'R', "recursive", NULL, "change files and directories recursively"},
+        {0, "reference", "RFILE", "use RFILE's mode instead of MODE values"},
+        {0, "preserve-root", NULL, "do not traverse '/' (default)"},
+        {0, "no-preserve-root", NULL, "do not treat '/' specially"},
+        {'h', "help", NULL, "display this help and exit"},
+        {0, "version", NULL, "output version information and exit"},
+    };
+
+    return cu_help_options("chmod", "[OPTION]... MODE[,MODE]... FILE...",
+                           "Change the mode of each FILE to MODE.", options,
+                           sizeof options / sizeof options[0]);
+}
+
+static int usage(void) {
+    cu_usage("chmod", "[-R] MODE FILE...");
+
+    return 1;
+}
+
 int main(int argc, char** argv) {
-    cu_args args;
-
-    cu_args_init(&args, argc, argv);
-
     int recursive = 0;
 
-    const char* mode = 0;
+    const char* reference = NULL;
+    const char* mode      = NULL;
 
-    int operands = 0;
-    int status   = 0;
+    const char** files = malloc(sizeof(char*) * (size_t) (argc > 0 ? argc : 1));
 
-    const char* value;
+    int file_count = 0;
 
-    while ((value = cu_args_next(&args)) != 0) {
-        if (cu_is_help(value))
-            return cu_help("chmod", "[-R] MODE FILE...",
-                           "Change file mode bits; -R changes directory trees.");
+    if (files == NULL)
+        return cu_error("chmod", "out of memory");
 
-        if (cu_is_version(value))
-            return cu_version("chmod");
+    for (int index = 1; index < argc; ++index) {
+        const char* value = argv[index];
 
-        if (args.options && cu_arg_is(value, "-R", "--recursive")) {
-            recursive = 1;
+        if (value[0] == '-' && value[1] != '\0' && mode == NULL) {
+            if (cu_is_help(value)) {
+                free(files);
 
-            continue;
-        }
+                return print_help();
+            }
 
-        if (args.options && value[0] == '-') {
-            mode_t ignored;
+            if (cu_is_version(value)) {
+                free(files);
 
-            if (mode != 0 || cu_parse_mode(value, 0, 0, &ignored) != 0)
-                return cu_error("chmod", "unknown option");
-        }
+                return cu_version("chmod");
+            }
 
-        if (mode == 0) {
+            if (strcmp(value, "--") == 0)
+                continue;
+
+            if (value[1] != '-') {
+                int cluster = 1;
+
+                for (const char* option = value + 1; *option != '\0'; ++option) {
+                    if (strchr("Rcfvh", *option) == 0)
+                        cluster = 0;
+                }
+
+                if (cluster) {
+                    for (const char* option = value + 1; *option != '\0'; ++option) {
+                        if (*option == 'R') {
+                            recursive = 1;
+                        }
+                        else if (*option == 'c') {
+                            changes_only = 1;
+                        }
+                        else if (*option == 'f') {
+                            force_quiet = 1;
+                        }
+                        else if (*option == 'v') {
+                            verbose_changes = 1;
+                        }
+                        else {
+                            free(files);
+
+                            return print_help();
+                        }
+                    }
+
+                    continue;
+                }
+            }
+
+            if (cu_arg_is(value, "-R", "--recursive")) {
+                recursive = 1;
+
+                continue;
+            }
+
+            if (cu_arg_is(value, "-c", "--changes")) {
+                changes_only = 1;
+
+                continue;
+            }
+
+            if (cu_arg_is(value, "-f", "--silent") || cu_arg_is(value, "-f", "--quiet")) {
+                force_quiet = 1;
+
+                continue;
+            }
+
+            if (cu_arg_is(value, "-v", "--verbose")) {
+                verbose_changes = 1;
+
+                continue;
+            }
+
+            if (cu_arg_is(value, 0, "--preserve-root")) {
+                preserve_root = 1;
+
+                continue;
+            }
+
+            if (cu_arg_is(value, 0, "--no-preserve-root")) {
+                preserve_root = 0;
+
+                continue;
+            }
+
+            if (strncmp(value, "--reference=", 12) == 0) {
+                reference = value + 12;
+
+                continue;
+            }
+
+            if (strcmp(value, "--reference") == 0 && index + 1 < argc) {
+                reference = argv[++index];
+
+                continue;
+            }
+
+            /* Anything else that starts with '-' is a MODE such as -w. */
             mode = value;
 
             continue;
         }
 
-        ++operands;
+        files[file_count++] = value;
+    }
 
-        if (change_tree(value, mode, recursive) != 0)
+    int status = 0;
+
+    if (reference != NULL) {
+        struct stat info;
+
+        if (stat(reference, &info) < 0) {
+            free(files);
+
+            return cu_error("chmod", strerror(errno));
+        }
+
+        exact_mode       = info.st_mode & CU_PERMS;
+        exact_mode_valid = 1;
+    }
+
+    if (mode == NULL && reference == NULL && file_count > 0) {
+        mode = files[0];
+
+        for (int index = 1; index < file_count; ++index) {
+            files[index - 1] = files[index];
+        }
+
+        --file_count;
+    }
+
+    if ((mode == NULL && reference == NULL) || file_count == 0) {
+        free(files);
+
+        return usage();
+    }
+
+    for (int index = 0; index < file_count; ++index) {
+        if (change_tree(files[index], mode, recursive) != 0)
             status = 1;
     }
 
-    if (mode == 0 || operands == 0)
-        return cu_usage("chmod", "[-R] MODE FILE...");
+    free(files);
 
     return status;
 }
