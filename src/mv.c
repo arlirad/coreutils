@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 
 #include <fcntl.h>
+#include <getopt.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -242,20 +243,9 @@ static int copy_symlink(const char* source, const char* destination) {
 }
 
 static int move_file(const char* source, const char* destination) {
-    struct stat destination_info;
-
+    /* The caller has already resolved a directory destination to
+       DIRECTORY/basename(SOURCE), so -T needs no special case here. */
     const char* target = destination;
-    char*       joined = 0;
-
-    /* An existing directory destination means "move inside it", mirroring
-       cp, rather than handing the directory itself to rename. */
-    if (stat(destination, &destination_info) == 0 && S_ISDIR(destination_info.st_mode)) {
-        joined = child_path(destination, base_name(source));
-        if (joined == 0)
-            return cu_error("mv", "out of memory");
-
-        target = joined;
-    }
 
     int status = 0;
 
@@ -287,41 +277,339 @@ static int move_file(const char* source, const char* destination) {
         }
     }
 
-    free(joined);
+    return status;
+}
+
+static int         interactive;
+static int         no_clobber;
+static int         update;
+static int         verbose;
+static int         backup;
+static const char* backup_suffix = "~";
+static const char* target_directory;
+static int         no_target_directory;
+static int         strip_trailing_slashes;
+
+static int confirm(const char* path) {
+    cu_puts_fd(CU_STDERR, "mv: overwrite '");
+    cu_puts_fd(CU_STDERR, path);
+    cu_puts_fd(CU_STDERR, "'? ");
+
+    char   answer[8];
+    size_t used = 0;
+
+    for (;;) {
+        char value;
+        long got = read(CU_STDIN, &value, 1);
+
+        if (got <= 0 || value == '\n')
+            break;
+
+        if (used + 1 < sizeof answer)
+            answer[used++] = value;
+    }
+
+    answer[used] = '\0';
+
+    return answer[0] == 'y' || answer[0] == 'Y';
+}
+
+static const char* without_trailing_slashes(const char* path, char* buffer,
+                                            size_t capacity) {
+    if (!strip_trailing_slashes)
+        return path;
+
+    size_t length = strlen(path);
+
+    while (length > 1 && path[length - 1] == '/') {
+        --length;
+    }
+
+    if (length >= capacity)
+        return path;
+
+    memcpy(buffer, path, length);
+
+    buffer[length] = '\0';
+
+    return buffer;
+}
+
+static int move_one(const char* source, const char* destination) {
+    struct stat source_info;
+    struct stat destination_info;
+
+    if (lstat(source, &source_info) < 0)
+        return cu_error("mv", source);
+
+    const int destination_exists = lstat(destination, &destination_info) == 0;
+    if (destination_exists) {
+        struct stat source_follow;
+        struct stat destination_follow;
+
+        if (stat(source, &source_follow) == 0 &&
+            stat(destination, &destination_follow) == 0 &&
+            source_follow.st_dev == destination_follow.st_dev &&
+            source_follow.st_ino == destination_follow.st_ino) {
+            cu_puts_fd(CU_STDERR, "mv: '");
+            cu_puts_fd(CU_STDERR, source);
+            cu_puts_fd(CU_STDERR, "' and '");
+            cu_puts_fd(CU_STDERR, destination);
+            cu_puts_fd(CU_STDERR, "' are the same file\n");
+
+            return 1;
+        }
+
+        if (no_clobber)
+            return 0;
+
+        if (update && source_info.st_mtime <= destination_info.st_mtime)
+            return 0;
+
+        if (interactive && !confirm(destination))
+            return 1;
+
+        if (backup) {
+            char backup_name[PATH_MAX];
+
+            if (snprintf(backup_name, sizeof backup_name, "%s%s", destination,
+                         backup_suffix) >= (int) sizeof backup_name)
+                return cu_error("mv", "path too long");
+
+            if (rename(destination, backup_name) != 0 && errno != ENOENT)
+                return cu_error("mv", destination);
+        }
+    }
+
+    int status = move_file(source, destination);
+
+    if (status == 0 && verbose) {
+        cu_puts("renamed '");
+        cu_puts(source);
+        cu_puts("' -> '");
+        cu_puts(destination);
+        cu_puts("'\n");
+    }
 
     return status;
 }
 
-int main(int argc, char** argv) {
-    cu_args args;
+/* DIRECTORY/basename(SOURCE) for a directory destination, else DESTINATION. */
+static int resolve_destination(const char* source, const char* destination, char* buffer,
+                               size_t capacity, int into_directory) {
+    struct stat info;
 
-    cu_args_init(&args, argc, argv);
-
-    const char* source      = 0;
-    const char* destination = 0;
-    const char* value;
-
-    while ((value = cu_args_next(&args)) != 0) {
-        if (cu_is_help(value))
-            return cu_help("mv", "SOURCE DEST",
-                           "Move SOURCE to DEST, or into DEST if it is a directory.");
-
-        if (cu_is_version(value))
-            return cu_version("mv");
-
-        if (args.options && value[0] == '-')
-            return cu_error("mv", "unknown option");
-
-        if (source == 0)
-            source = value;
-        else if (destination == 0)
-            destination = value;
-        else
-            return cu_usage("mv", "SOURCE DEST");
+    if (into_directory && stat(destination, &info) == 0 && S_ISDIR(info.st_mode)) {
+        if (snprintf(buffer, capacity, "%s/%s", destination, base_name(source)) >=
+            (int) capacity)
+            return -1;
+    }
+    else if (snprintf(buffer, capacity, "%s", destination) >= (int) capacity) {
+        return -1;
     }
 
-    if (source == 0 || destination == 0)
-        return cu_usage("mv", "SOURCE DEST");
+    return 0;
+}
 
-    return move_file(source, destination);
+static int print_help(void) {
+    static const cu_option options[] = {
+        {'b', "backup", "[=CONTROL]", "make a backup of each existing destination file"},
+        {'f', "force", NULL, "do not prompt before overwriting"},
+        {'i', "interactive", NULL, "prompt before overwrite"},
+        {'n', "no-clobber", NULL, "do not overwrite an existing file"},
+        {'S', "suffix", "SUFFIX", "override the usual backup suffix"},
+        {'t', "target-directory", "DIRECTORY",
+         "move all SOURCE arguments into DIRECTORY"},
+        {'T', "no-target-directory", NULL, "treat DEST as a normal file"},
+        {'u', "update", NULL, "move only when SOURCE is newer than the destination"},
+        {'v', "verbose", NULL, "explain what is being done"},
+        {'Z', "context", NULL, "(ignored; SELinux contexts do not exist here)"},
+        {0, "strip-trailing-slashes", NULL,
+         "remove any trailing slashes from each SOURCE"},
+        {'h', "help", NULL, "display this help and exit"},
+        {0, "version", NULL, "output version information and exit"},
+    };
+
+    return cu_help_options("mv", "[OPTION]... SOURCE... DIRECTORY",
+                           "Rename SOURCE to DEST, or move SOURCE(s) to DIRECTORY.",
+                           options, sizeof options / sizeof options[0]);
+}
+
+static int usage(void) {
+    cu_usage("mv", "SOURCE DEST");
+
+    return 1;
+}
+
+int main(int argc, char** argv) {
+    static const struct option long_options[] = {
+        {"backup", optional_argument, NULL, 'b'},
+        {"force", no_argument, NULL, 'f'},
+        {"interactive", no_argument, NULL, 'i'},
+        {"no-clobber", no_argument, NULL, 'n'},
+        {"suffix", required_argument, NULL, 'S'},
+        {"target-directory", required_argument, NULL, 't'},
+        {"no-target-directory", no_argument, NULL, 'T'},
+        {"update", no_argument, NULL, 'u'},
+        {"verbose", no_argument, NULL, 'v'},
+        {"context", optional_argument, NULL, 'Z'},
+        {"strip-trailing-slashes", no_argument, NULL, 1000},
+        {"help", no_argument, NULL, 'h'},
+        {"version", no_argument, NULL, 'V'},
+        {NULL, 0, NULL, 0},
+    };
+
+    /* Tests drive main() repeatedly in one process: start from defaults. */
+    interactive            = 0;
+    no_clobber             = 0;
+    update                 = 0;
+    verbose                = 0;
+    backup                 = 0;
+    backup_suffix          = "~";
+    target_directory       = NULL;
+    no_target_directory    = 0;
+    strip_trailing_slashes = 0;
+
+    optind = 0;
+
+    cu_permute_arguments(argc, argv, "bfint:TuvS:Zh", long_options);
+
+    int option;
+
+    while ((option = getopt_long(argc, argv, "bfint:TuvS:Zh", long_options, NULL)) !=
+           -1) {
+        switch (option) {
+        case 'b':
+            backup = 1;
+
+            break;
+        case 'f':
+            interactive = 0;
+            no_clobber  = 0;
+
+            break;
+        case 'i':
+            interactive = 1;
+            no_clobber  = 0;
+
+            break;
+        case 'n':
+            no_clobber  = 1;
+            interactive = 0;
+
+            break;
+        case 'S':
+            backup_suffix = optarg;
+
+            break;
+        case 't':
+            target_directory = optarg;
+
+            break;
+        case 'T':
+            no_target_directory = 1;
+
+            break;
+        case 'u':
+            update = 1;
+
+            break;
+        case 'v':
+            verbose = 1;
+
+            break;
+        case 'Z':
+            break;
+        case 1000:
+            strip_trailing_slashes = 1;
+
+            break;
+        case 'h':
+            return print_help();
+        case 'V':
+            return cu_version("mv");
+        default:
+            return usage();
+        }
+    }
+
+    int operands = argc - optind;
+
+    if (target_directory != NULL) {
+        struct stat info;
+
+        if (operands == 0 || stat(target_directory, &info) != 0 || !S_ISDIR(info.st_mode))
+            return cu_error("mv", "target is not a directory");
+
+        int status = 0;
+
+        for (int index = optind; index < argc; ++index) {
+            char buffer[PATH_MAX];
+
+            const char* source =
+                without_trailing_slashes(argv[index], buffer, sizeof buffer);
+
+            char target[PATH_MAX];
+
+            if (snprintf(target, sizeof target, "%s/%s", target_directory,
+                         base_name(source)) >= (int) sizeof target)
+                status = cu_error("mv", "path too long");
+            else
+                status |= move_one(source, target);
+        }
+
+        return status;
+    }
+
+    if (operands < 2)
+        return usage();
+
+    if (no_target_directory) {
+        if (operands != 2)
+            return usage();
+
+        char buffer[PATH_MAX];
+
+        const char* source =
+            without_trailing_slashes(argv[optind], buffer, sizeof buffer);
+
+        return move_one(source, argv[optind + 1]);
+    }
+
+    if (operands == 2) {
+        char buffer[PATH_MAX];
+
+        const char* source =
+            without_trailing_slashes(argv[optind], buffer, sizeof buffer);
+
+        char target[PATH_MAX];
+
+        if (resolve_destination(source, argv[optind + 1], target, sizeof target, 1) != 0)
+            return cu_error("mv", "path too long");
+
+        return move_one(source, target);
+    }
+
+    struct stat info;
+
+    if (stat(argv[argc - 1], &info) != 0 || !S_ISDIR(info.st_mode))
+        return cu_error("mv", "target is not a directory");
+
+    int status = 0;
+
+    for (int index = optind; index < argc - 1; ++index) {
+        char buffer[PATH_MAX];
+
+        const char* source = without_trailing_slashes(argv[index], buffer, sizeof buffer);
+
+        char target[PATH_MAX];
+
+        if (snprintf(target, sizeof target, "%s/%s", argv[argc - 1], base_name(source)) >=
+            (int) sizeof target)
+            status = cu_error("mv", "path too long");
+        else
+            status |= move_one(source, target);
+    }
+
+    return status;
 }
