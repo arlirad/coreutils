@@ -983,6 +983,11 @@ static int ln_checks(void) {
     char* ln_force_into_dir[] = {"ln", "-f", "/tmp/coreutils_a", "/tmp/coreutils_ln_dir",
                                  NULL};
     char* readlink_dir_link[] = {"readlink", "/tmp/coreutils_ln_dir/coreutils_a", NULL};
+    char* ln_verbose[]   = {"ln", "-v", "-s", "coreutils_a", "/tmp/coreutils_ln_verbose",
+                            NULL};
+    char* ln_no_target[] = {"ln", "-T", "/tmp/coreutils_a", "/tmp/coreutils_ln_dir",
+                            NULL};
+    char* readlink_verbose[]      = {"readlink", "/tmp/coreutils_ln_verbose", NULL};
     char* readlink_dir_symbolic[] = {"readlink", "/tmp/coreutils_ln_linkdir/coreutils_a",
                                      NULL};
     char* readlink_long[]         = {"readlink", "/tmp/coreutils_readlink_long", NULL};
@@ -1004,6 +1009,7 @@ static int ln_checks(void) {
     (void) unlink("/tmp/coreutils_symlink_long");
     (void) unlink("/tmp/coreutils_symlink_missing");
     (void) unlink("/tmp/coreutils_readlink_long");
+    (void) unlink("/tmp/coreutils_ln_verbose");
     (void) unlink("/tmp/coreutils_ln_dir/coreutils_a");
     (void) unlink("/tmp/coreutils_ln_dir/coreutils_b");
     (void) unlink("/tmp/coreutils_ln_linkdir/coreutils_a");
@@ -1040,6 +1046,10 @@ static int ln_checks(void) {
         is_symlink("/tmp/coreutils_symlink_missing") ||
         check("ln -sf relative", ln_relative_force, NULL, 0, NULL, 0) != 0 ||
         !is_symlink("/tmp/coreutils_link") ||
+        check("ln -v -s", ln_verbose, NULL, 0,
+              "'/tmp/coreutils_ln_verbose' -> 'coreutils_a'\n", 1) != 0 ||
+        check("readlink ln -v", readlink_verbose, NULL, 0, "coreutils_a\n", 1) != 0 ||
+        check("ln -T directory", ln_no_target, NULL, 1, NULL, 0) != 0 ||
         check("readlink restored symlink", readlink_link, NULL, 0, "coreutils_a\n", 1) !=
             0 ||
         check("ln file dir", ln_into_dir, NULL, 0, NULL, 0) != 0 ||
