@@ -4,14 +4,27 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <getopt.h>
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static int prompt_overwrite;
+static int no_clobber;
+static int verbose_mode;
+static int update_mode;
+static int preserve_mode;
+static int link_instead;
+static int symlink_instead;
+static int force_mode;
+
 typedef struct {
-    DIR*  directory;
-    char* source;
-    char* destination;
+    DIR*            directory;
+    char*           source;
+    char*           destination;
+    mode_t          mode;
+    struct timespec times[2];
 } cp_frame;
 
 static const char* base_name(const char* path) {
@@ -166,6 +179,12 @@ static int copy_symlink(const char* source, const char* destination) {
 
 static void close_cp_frame(cp_frame* frame) {
     closedir(frame->directory);
+
+    if (preserve_mode) {
+        (void) chmod(frame->destination, frame->mode & 07777);
+        (void) utimensat(AT_FDCWD, frame->destination, frame->times, 0);
+    }
+
     free(frame->source);
     free(frame->destination);
 }
@@ -204,7 +223,14 @@ static int copy_directory_node(const char* source, const char* destination, mode
     memcpy(owned_source, source, source_length + 1);
     memcpy(owned_destination, destination, destination_length + 1);
 
-    cp_frame frame = {directory, owned_source, owned_destination};
+    struct stat info;
+    cp_frame    frame = {directory, owned_source, owned_destination, 0, {{0, 0}, {0, 0}}};
+
+    if (stat(source, &info) == 0) {
+        frame.mode     = info.st_mode;
+        frame.times[0] = info.st_atim;
+        frame.times[1] = info.st_mtim;
+    }
 
     if (cu_stack_push(frames, &frame) < 0) {
         closedir(directory);
@@ -213,6 +239,54 @@ static int copy_directory_node(const char* source, const char* destination, mode
 
         return cu_error("cp", "out of memory");
     }
+
+    return 0;
+}
+
+static int confirm_overwrite(const char* path) {
+    cu_puts_fd(CU_STDERR, "cp: overwrite '");
+    cu_puts_fd(CU_STDERR, path);
+    cu_puts_fd(CU_STDERR, "'? ");
+
+    char   answer[8];
+    size_t used = 0;
+
+    for (;;) {
+        char value;
+        long got = read(CU_STDIN, &value, 1);
+
+        if (got <= 0 || value == '\n')
+            break;
+
+        if (used + 1 < sizeof answer)
+            answer[used++] = value;
+    }
+
+    answer[used] = '\0';
+
+    return answer[0] == 'y' || answer[0] == 'Y';
+}
+
+static void announce_copy(const char* source, const char* destination) {
+    if (!verbose_mode)
+        return;
+
+    cu_puts("'");
+    cu_puts(source);
+    cu_puts("' -> '");
+    cu_puts(destination);
+    cu_puts("'\n");
+}
+
+static int preserve_destination(const char* destination, const struct stat* info) {
+    if (chmod(destination, info->st_mode & 07777) < 0)
+        return cu_error("cp", destination);
+
+    struct timespec times[2] = {info->st_atim, info->st_mtim};
+
+    if (utimensat(AT_FDCWD, destination, times, 0) < 0 && errno != EINVAL &&
+        errno != ENOSYS)
+        return cu_error("cp", destination);
 
     return 0;
 }
@@ -234,11 +308,59 @@ static int copy_node(const char* source, const char* destination, cu_stack* fram
     if (S_ISDIR(info.st_mode))
         return copy_directory_node(source, destination, info.st_mode, frames);
 
+    struct stat existing;
+
+    if (lstat(destination, &existing) == 0) {
+        if (existing.st_dev == info.st_dev && existing.st_ino == info.st_ino) {
+            cu_puts_fd(CU_STDERR, "cp: '");
+            cu_puts_fd(CU_STDERR, source);
+            cu_puts_fd(CU_STDERR, "' and '");
+            cu_puts_fd(CU_STDERR, destination);
+            cu_puts_fd(CU_STDERR, "' are the same file\n");
+
+            return 1;
+        }
+
+        if (no_clobber)
+            return 0;
+
+        if (update_mode && info.st_mtime <= existing.st_mtime)
+            return 0;
+
+        if (prompt_overwrite && !confirm_overwrite(destination))
+            return 1;
+    }
+
+    if (link_instead) {
+        if (link(source, destination) < 0)
+            return cu_error("cp", destination);
+
+        announce_copy(source, destination);
+
+        return 0;
+    }
+
+    if (symlink_instead) {
+        if (symlink(source, destination) < 0)
+            return cu_error("cp", destination);
+
+        announce_copy(source, destination);
+
+        return 0;
+    }
+
     input = open(source, O_RDONLY);
     if (input < 0)
         return cu_error("cp", source);
 
     output = open(destination, O_WRONLY | O_CREAT, info.st_mode & 0777);
+
+    if (output < 0 && force_mode) {
+        (void) unlink(destination);
+
+        output = open(destination, O_WRONLY | O_CREAT, info.st_mode & 0777);
+    }
+
     if (output < 0) {
         /* The destination failure is the primary error; the doomed input
          * close is legitimately ignorable. */
@@ -256,6 +378,12 @@ static int copy_node(const char* source, const char* destination, cu_stack* fram
 
     if (cu_close(output, "cp", destination) != 0)
         status = 1;
+
+    if (status == 0 && preserve_mode)
+        status = preserve_destination(destination, &info);
+
+    if (status == 0)
+        announce_copy(source, destination);
 
     return status;
 }
@@ -318,96 +446,92 @@ static int copy_tree(const char* source, const char* destination, int dereferenc
     return status;
 }
 
-int main(int argc, char** argv) {
-    cu_args args;
+static const char* target_directory;
+static int         no_target_directory;
+static int         strip_trailing_slashes;
 
-    cu_args_init(&args, argc, argv);
+static int cp_print_help(void) {
+    static const cu_option options[] = {
+        {'a', "archive", NULL, "same as -dR --preserve=all"},
+        {'d', NULL, NULL, "same as --no-dereference --preserve=links"},
+        {'f', "force", NULL,
+         "if an existing destination file cannot be opened,\n"
+         "                          remove it and try again"},
+        {'i', "interactive", NULL, "prompt before overwrite"},
+        {'l', "link", NULL, "hard link files instead of copying"},
+        {'s', "symbolic-link", NULL, "make symbolic links instead of copying"},
+        {'L', "dereference", NULL, "always follow symbolic links in SOURCE"},
+        {'H', NULL, NULL, "follow command-line symbolic links in SOURCE"},
+        {'P', "no-dereference", NULL, "never follow symbolic links in SOURCE"},
+        {'p', "preserve", "[=ATTR_LIST]", "preserve mode and timestamps"},
+        {'n', "no-clobber", NULL, "do not overwrite an existing file"},
+        {'R', "recursive", NULL, "copy directories recursively"},
+        {'r', NULL, NULL, "same as -R"},
+        {'t', "target-directory", "DIRECTORY",
+         "copy all SOURCE arguments into DIRECTORY"},
+        {'T', "no-target-directory", NULL, "treat DEST as a normal file"},
+        {'u', "update", NULL, "copy only when SOURCE is newer than the destination"},
+        {'v', "verbose", NULL, "explain what is being done"},
+        {'h', "help", NULL, "display this help and exit"},
+        {0, "version", NULL, "output version information and exit"},
+    };
 
-    const char* source      = 0;
-    const char* destination = 0;
+    return cu_help_options("cp", "[OPTION]... SOURCE... DIRECTORY",
+                           "Copy SOURCE to DEST, or multiple SOURCE(s) to DIRECTORY.",
+                           options, sizeof options / sizeof options[0]);
+}
 
-    int recursive = 0;
+static int cp_usage(void) {
+    cu_usage("cp", "[-r] SOURCE DEST");
 
-    const char* value;
+    return 1;
+}
 
-    struct stat option_info;
+static const char* without_trailing_slashes(const char* path, char* buffer,
+                                            size_t capacity) {
+    if (!strip_trailing_slashes)
+        return path;
 
-    while ((value = cu_args_next(&args)) != 0) {
-        if (cu_is_help(value))
-            return cu_help(
-                "cp", "[-r] SOURCE DEST",
-                "Copy files or directories; - denotes standard input or output.");
+    size_t length = strlen(path);
 
-        if (cu_is_version(value))
-            return cu_version("cp");
-
-        if (args.options && cu_arg_is(value, "-r", "--recursive")) {
-            recursive = 1;
-
-            continue;
-        }
-
-        if (args.options && value[0] == '-' && __builtin_strcmp(value, "-") != 0 &&
-            stat(value, &option_info) < 0)
-            return cu_error("cp", "unknown option");
-
-        if (source == 0)
-            source = value;
-        else if (destination == 0)
-            destination = value;
-        else
-            return cu_usage("cp", "SOURCE DEST");
+    while (length > 1 && path[length - 1] == '/') {
+        --length;
     }
 
-    if (source == 0 || destination == 0)
-        return cu_usage("cp", "[-r] SOURCE DEST");
+    if (length >= capacity)
+        return path;
 
-    struct stat source_info;
+    memcpy(buffer, path, length);
 
-    int source_is_stdin       = __builtin_strcmp(source, "-") == 0;
-    int destination_is_stdout = __builtin_strcmp(destination, "-") == 0;
+    buffer[length] = '\0';
 
-    if (!source_is_stdin && stat(source, &source_info) < 0)
-        return cu_error("cp", source);
+    return buffer;
+}
 
-    if (!source_is_stdin && S_ISDIR(source_info.st_mode) && !recursive)
-        return cu_error("cp", "omitting directory (use -r)");
+static int copy_one(const char* path, const char* destination, int recursive,
+                    int dereference_root) {
+    char buffer[PATH_MAX];
 
-    char*       target      = 0;
-    const char* target_path = destination;
-    struct stat destination_info;
+    const char* source = without_trailing_slashes(path, buffer, sizeof buffer);
 
-    if (!destination_is_stdout && stat(destination, &destination_info) == 0 &&
-        S_ISDIR(destination_info.st_mode)) {
-        target = cu_child_path(destination, base_name(source));
-        if (target == 0)
-            return cu_error("cp", "out of memory");
-
-        target_path = target;
-    }
-
-    if (source_is_stdin || destination_is_stdout) {
+    if (strcmp(source, "-") == 0 || strcmp(destination, "-") == 0) {
         int input  = CU_STDIN;
         int output = CU_STDOUT;
 
-        if (!source_is_stdin)
+        if (strcmp(source, "-") != 0)
             input = open(source, O_RDONLY);
 
-        if (!destination_is_stdout)
-            output = open(target_path, O_WRONLY | O_CREAT, 0666);
+        if (strcmp(destination, "-") != 0)
+            output = open(destination, O_WRONLY | O_CREAT, 0666);
 
         if (input < 0 || output < 0) {
-            /* The failed open is the primary error; closing whichever
-             * descriptor did open is legitimately ignorable. */
             if (input > CU_STDERR)
                 close(input);
 
             if (output > CU_STDERR)
                 close(output);
 
-            free(target);
-
-            return cu_error("cp", destination);
+            return cu_error("cp", input < 0 ? source : destination);
         }
 
         int status = 0;
@@ -424,14 +548,232 @@ int main(int argc, char** argv) {
         if (output > CU_STDERR && cu_close(output, "cp", destination) != 0)
             status = 1;
 
-        free(target);
+        return status;
+    }
+
+    struct stat source_info;
+
+    if (stat(source, &source_info) < 0 && lstat(source, &source_info) < 0)
+        return cu_error("cp", source);
+
+    if (S_ISDIR(source_info.st_mode) && !recursive)
+        return cu_error("cp", "omitting directory (use -r)");
+
+    int dereference = dereference_root >= 0 ? dereference_root : !recursive;
+
+    return copy_tree(source, destination, dereference);
+}
+
+/* DIRECTORY/basename(SOURCE) for a directory destination, else DESTINATION. */
+static int resolve_destination(const char* source, const char* destination, char* buffer,
+                               size_t capacity, int into_directory) {
+    struct stat info;
+
+    if (into_directory && stat(destination, &info) == 0 && S_ISDIR(info.st_mode)) {
+        if (snprintf(buffer, capacity, "%s/%s", destination, base_name(source)) >=
+            (int) capacity)
+            return -1;
+    }
+    else if (snprintf(buffer, capacity, "%s", destination) >= (int) capacity) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    static const struct option long_options[] = {
+        {"archive", no_argument, NULL, 'a'},
+        {"force", no_argument, NULL, 'f'},
+        {"interactive", no_argument, NULL, 'i'},
+        {"link", no_argument, NULL, 'l'},
+        {"symbolic-link", no_argument, NULL, 's'},
+        {"dereference", no_argument, NULL, 'L'},
+        {"no-dereference", no_argument, NULL, 'P'},
+        {"preserve", optional_argument, NULL, 'p'},
+        {"no-clobber", no_argument, NULL, 'n'},
+        {"recursive", no_argument, NULL, 'R'},
+        {"target-directory", required_argument, NULL, 't'},
+        {"no-target-directory", no_argument, NULL, 'T'},
+        {"update", no_argument, NULL, 'u'},
+        {"verbose", no_argument, NULL, 'v'},
+        {"strip-trailing-slashes", no_argument, NULL, 1000},
+        {"help", no_argument, NULL, 'h'},
+        {"version", no_argument, NULL, 'V'},
+        {NULL, 0, NULL, 0},
+    };
+
+    /* Tests drive main() repeatedly in one process: start from defaults. */
+    prompt_overwrite       = 0;
+    no_clobber             = 0;
+    verbose_mode           = 0;
+    update_mode            = 0;
+    preserve_mode          = 0;
+    link_instead           = 0;
+    symlink_instead        = 0;
+    force_mode             = 0;
+    target_directory       = NULL;
+    no_target_directory    = 0;
+    strip_trailing_slashes = 0;
+
+    int recursive        = 0;
+    int dereference_root = -1;
+
+    optind = 0;
+
+    cu_permute_arguments(argc, argv, "abdfHilLnPpRrst:Tuvxh", long_options);
+
+    int option;
+
+    while ((option = getopt_long(argc, argv, "abdfHilLnPpRrst:Tuvxh", long_options,
+                                 NULL)) != -1) {
+        switch (option) {
+        case 'a':
+            recursive        = 1;
+            preserve_mode    = 1;
+            dereference_root = 0;
+
+            break;
+        case 'd':
+            dereference_root = 0;
+
+            break;
+        case 'f':
+            force_mode       = 1;
+            prompt_overwrite = 0;
+            no_clobber       = 0;
+
+            break;
+        case 'i':
+            prompt_overwrite = 1;
+            no_clobber       = 0;
+            force_mode       = 0;
+
+            break;
+        case 'n':
+            no_clobber       = 1;
+            prompt_overwrite = 0;
+            force_mode       = 0;
+
+            break;
+        case 'l':
+            link_instead = 1;
+
+            break;
+        case 's':
+            symlink_instead = 1;
+
+            break;
+        case 'L':
+        case 'H':
+            dereference_root = 1;
+
+            break;
+        case 'P':
+            dereference_root = 0;
+
+            break;
+        case 'p':
+            preserve_mode = 1;
+
+            break;
+        case 'R':
+        case 'r':
+            recursive = 1;
+
+            break;
+        case 't':
+            target_directory = optarg;
+
+            break;
+        case 'T':
+            no_target_directory = 1;
+
+            break;
+        case 'u':
+            update_mode = 1;
+
+            break;
+        case 'v':
+            verbose_mode = 1;
+
+            break;
+        case 'x':
+            break;
+        case 1000:
+            strip_trailing_slashes = 1;
+
+            break;
+        case 'h':
+            return cp_print_help();
+        case 'V':
+            return cu_version("cp");
+        default:
+            return cp_usage();
+        }
+    }
+
+    int operands = argc - optind;
+
+    if (target_directory != NULL) {
+        struct stat info;
+
+        if (operands == 0 || stat(target_directory, &info) != 0 || !S_ISDIR(info.st_mode))
+            return cu_error("cp", "target is not a directory");
+
+        int status = 0;
+
+        for (int index = optind; index < argc; ++index) {
+            const char* source = argv[index];
+
+            char target[PATH_MAX];
+
+            if (snprintf(target, sizeof target, "%s/%s", target_directory,
+                         base_name(source)) >= (int) sizeof target)
+                status = cu_error("cp", "path too long");
+            else
+                status |= copy_one(source, target, recursive, dereference_root);
+        }
 
         return status;
     }
 
-    int status = copy_tree(source, target_path, !recursive);
+    if (operands < 2)
+        return cp_usage();
 
-    free(target);
+    if (no_target_directory) {
+        if (operands != 2)
+            return cp_usage();
+
+        return copy_one(argv[optind], argv[optind + 1], recursive, dereference_root);
+    }
+
+    if (operands == 2) {
+        char target[PATH_MAX];
+
+        if (resolve_destination(argv[optind], argv[optind + 1], target, sizeof target,
+                                1) != 0)
+            return cu_error("cp", "path too long");
+
+        return copy_one(argv[optind], target, recursive, dereference_root);
+    }
+
+    struct stat info;
+
+    if (stat(argv[argc - 1], &info) != 0 || !S_ISDIR(info.st_mode))
+        return cu_error("cp", "target is not a directory");
+
+    int status = 0;
+
+    for (int index = optind; index < argc - 1; ++index) {
+        char target[PATH_MAX];
+
+        if (snprintf(target, sizeof target, "%s/%s", argv[argc - 1],
+                     base_name(argv[index])) >= (int) sizeof target)
+            status = cu_error("cp", "path too long");
+        else
+            status |= copy_one(argv[index], target, recursive, dereference_root);
+    }
 
     return status;
 }

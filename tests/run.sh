@@ -403,13 +403,14 @@ rmdir "$out/host/rm_guard"
 mkdir -p "$out/root/bin" "$out/root/sbin" "$out/root/etc" "$out/root/tmp" \
     "$out/root/dev"
 
-# A source operand that starts with '-' is a file when such a file exists.
+# A source operand that starts with '-' is a file after "--", as with the
+# standard tool.
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/cp.c" -o "$out/host/cp"
 cp_dash_root=$(mktemp -d)
 mkdir -p "$cp_dash_root/dir"
 printf 'dash file\n' >"$cp_dash_root/-file"
-( cd "$cp_dash_root" && "$out/host/cp" -file dir )
+( cd "$cp_dash_root" && "$out/host/cp" -- -file dir )
 test -f "$cp_dash_root/dir/-file"
 grep -qxF 'dash file' "$cp_dash_root/dir/-file"
 rm -rf "$cp_dash_root"
