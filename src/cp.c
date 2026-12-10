@@ -707,7 +707,7 @@ int main(int argc, char** argv) {
         case 'h':
             return cp_print_help();
         case 'V':
-            return cu_version("cp");
+            return cu_tool_version("cp");
         default:
             return cp_usage();
         }

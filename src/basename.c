@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
                        "Print the final component of STRING.");
 
     if (argc == 2 && cu_is_version(argv[1]))
-        return cu_version("basename");
+        return cu_tool_version("basename");
 
     if (argc != 2 && argc != 3)
         return cu_usage("basename", "STRING [SUFFIX]");

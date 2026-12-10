@@ -491,7 +491,7 @@ int main(int argc, char** argv) {
         case 'h':
             return print_help();
         case 'V':
-            return cu_version("ln");
+            return cu_tool_version("ln");
         default:
             return usage();
         }

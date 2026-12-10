@@ -33,35 +33,52 @@ mkdir -p "$out/bin" "$out/root/bin" "$out/root/sbin"
 ASTIA_SYSROOT="$sysroot" ASTIA_CRT0="$crt0" COREUTILS_BUILD="$out" \
     "$root/utils/coreutils/build.sh"
 mkdir -p "$out/host"
-$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/tests/ls_layout_test.c" -o "$out/host/ls_layout_test"
+utils_objects=
+for utils_source in "$root/utils/astiautils/src/"*.c; do
+    utils_object="$out/host/utils-$(basename "$utils_source" .c).o"
+    $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
+        -I "$root/utils/astiautils/include" -c "$utils_source" -o "$utils_object"
+    utils_objects="$utils_objects $utils_object"
+done
+ar rcs "$out/host/libastiautils.a" $utils_objects
+# Some tests intercept write() with a macro; the shared library objects are
+# compiled without it, so those tests link an io.c built with the same macro.
+for utils_macro in head:head pwd:pwd readlink:readlink; do
+    utils_name=${utils_macro%%:*}
+    utils_symbol=${utils_macro#*:}_test_write
+    $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+        -Dwrite=$utils_symbol -I "$root/utils/astiautils/include" \
+        -c "$root/utils/astiautils/src/io.c" -o "$out/host/io_$utils_name.o"
+done
+$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/tests/ls_layout_test.c" "$out/host/libastiautils.a" -o "$out/host/ls_layout_test"
 "$out/host/ls_layout_test"
 $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/ls_color_test.c" \
-    -o "$out/host/ls_color_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/ls_color_test.c" \
+    "$out/host/libastiautils.a" -o "$out/host/ls_color_test"
 "$out/host/ls_color_test"
 $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/ls_mode_test.c" \
-    -o "$out/host/ls_mode_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/ls_mode_test.c" \
+    "$out/host/libastiautils.a" -o "$out/host/ls_mode_test"
 "$out/host/ls_mode_test"
-$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/tests/grep_regex_test.c" -o "$out/host/grep_regex_test"
+$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/tests/grep_regex_test.c" "$out/host/libastiautils.a" -o "$out/host/grep_regex_test"
 "$out/host/grep_regex_test"
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -D_POSIX_C_SOURCE=200809L -Dmain=cu_touch_main -Dutimensat=cu_test_utimensat \
-    -I "$root/utils/coreutils/src" -c "$root/utils/coreutils/src/touch.c" \
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" -c "$root/utils/coreutils/src/touch.c" \
     -o "$out/host/touch_times_touch.o"
 $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/touch_times_test.c" \
-    "$out/host/touch_times_touch.o" -o "$out/host/touch_times_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/touch_times_test.c" \
+    "$out/host/touch_times_touch.o" "$out/host/libastiautils.a" -o "$out/host/touch_times_test"
 "$out/host/touch_times_test"
-$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/tests/sort_growth_test.c" -o "$out/host/sort_growth_test"
+$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/tests/sort_growth_test.c" "$out/host/libastiautils.a" -o "$out/host/sort_growth_test"
 "$out/host/sort_growth_test"
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
     -D_POSIX_C_SOURCE=200809L -fsanitize=address,undefined \
-    -fno-sanitize-recover=all -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/src/sort.c" -o "$out/host/sort_sanitize"
+    -fno-sanitize-recover=all -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/sort.c" "$out/host/libastiautils.a" -o "$out/host/sort_sanitize"
 printf 'b\na\nb\n' | "$out/host/sort_sanitize" -u >"$out/host/sort_unique_interleaved.out"
 printf 'a\nb\n' >"$out/host/sort_unique_interleaved.expected"
 cmp "$out/host/sort_unique_interleaved.expected" "$out/host/sort_unique_interleaved.out"
@@ -76,26 +93,26 @@ printf 'a\000b\na\000z\na\000b\na\n' | \
     "$out/host/sort_sanitize" -u >"$out/host/sort_nul_unique.out"
 printf 'a\na\000b\na\000z\n' >"$out/host/sort_nul_unique.expected"
 cmp "$out/host/sort_nul_unique.expected" "$out/host/sort_nul_unique.out"
-$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function -I "$root/utils/coreutils/src" \
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     -Dmain=cu_tee_main -c "$root/utils/coreutils/src/tee.c" -o "$out/host/tee_eintr_tee.o"
-$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
+$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     "$root/utils/coreutils/tests/tee_eintr_test.c" "$out/host/tee_eintr_tee.o" \
-    -o "$out/host/tee_eintr_test"
+    "$out/host/libastiautils.a" -o "$out/host/tee_eintr_test"
 "$out/host/tee_eintr_test"
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -Dmain=head_main \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" -Dmain=head_main \
     -Dwrite=head_test_write -c "$root/utils/coreutils/src/head.c" \
     -o "$out/host/head_write_head.o"
 $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/head_write_test.c" \
-    "$out/host/head_write_head.o" -o "$out/host/head_write_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/head_write_test.c" \
+    "$out/host/head_write_head.o" "$out/host/io_head.o" "$out/host/libastiautils.a" -o "$out/host/head_write_test"
 "$out/host/head_write_test"
 
 # wc: only the exact operand "-" selects standard input; a one-character
 # filename is opened as a file.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/src/wc.c" -o "$out/host/wc"
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/wc.c" "$out/host/libastiautils.a" -o "$out/host/wc"
 mkdir -p "$out/host/wc_one" "$out/host/wc_missing"
 printf 'one\n' >"$out/host/wc_one/a"
 (cd "$out/host/wc_one" && "$out/host/wc" a) >"$out/host/wc_one.out"
@@ -132,7 +149,7 @@ done
 # including -- and names that look like options; - always means stdin, and a
 # bare -- with no operands still reads stdin.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/cat.c" -o "$out/host/cat"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/src/cat.c" "$out/host/libastiautils.a" -o "$out/host/cat"
 cat_dash_root=$out/host/cat_dash
 rm -rf "$cat_dash_root"
 mkdir -p "$cat_dash_root"
@@ -174,8 +191,8 @@ grep -qF 'cat: -missing' "$out/host/cat_dash_missing.err"
 rm -rf "$cat_dash_root"
 
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/grep.c" \
-    -o "$out/host/grep"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/src/grep.c" \
+    "$out/host/libastiautils.a" -o "$out/host/grep"
 grep_root="$out/host/grep_prefix"
 mkdir -p "$grep_root"
 printf 'hit\n' >"$grep_root/a"
@@ -203,8 +220,8 @@ status=0
 test "$status" -eq 2
 
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/env.c" \
-    -o "$out/host/env"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/src/env.c" \
+    "$out/host/libastiautils.a" -o "$out/host/env"
 if "$out/host/env" /no/such/command 2>"$out/host/env_missing.err"; then
     echo "env accepted a missing command" >&2
     exit 1
@@ -231,8 +248,8 @@ test "$status" -eq 1
 # cut -d takes exactly one byte. A multi-byte argument is rejected instead of
 # silently using its first byte; an empty one means the NUL byte.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/cut.c" \
-    -o "$out/host/cut"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/src/cut.c" \
+    "$out/host/libastiautils.a" -o "$out/host/cut"
 printf 'one,two,three\n' | "$out/host/cut" -d ',' -f 2 >"$out/host/cut_comma.out"
 printf 'two\n' >"$out/host/cut_comma.expected"
 cmp "$out/host/cut_comma.expected" "$out/host/cut_comma.out"
@@ -313,7 +330,7 @@ grep -qF "cut: field number '999999999999999999999999' is too large" "$cut_wide.
 # close() failure injection: link each tool with its main renamed and fail a
 # chosen close() call through the linker's --wrap hook.
 close_host_flags="-std=c11 -Wall -Wextra -Werror -Wno-unused-function \
--D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -include stdio.h -I $root/utils/coreutils/src"
+-D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -include stdio.h -I $root/utils/coreutils/src -I $root/utils/astiautils/include"
 for tool in head wc grep sort cp mv tee; do
     # shellcheck disable=SC2086
     $clang $close_host_flags -Dmain=cu_${tool}_main \
@@ -324,54 +341,54 @@ $clang $close_host_flags "$root/utils/coreutils/tests/close_error_test.c" \
     "$out/host/head_close.o" "$out/host/wc_close.o" "$out/host/grep_close.o" \
     "$out/host/sort_close.o" "$out/host/cp_close.o" "$out/host/mv_close.o" \
     "$out/host/tee_close.o" \
-    -Wl,--wrap=close -o "$out/host/close_error_test"
+    -Wl,--wrap=close "$out/host/libastiautils.a" -o "$out/host/close_error_test"
 "$out/host/close_error_test"
-$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" \
+$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     "$root/utils/coreutils/tests/mv_symlink_test.c" "$out/host/mv_close.o" \
-    -o "$out/host/mv_symlink_test"
+    "$out/host/libastiautils.a" -o "$out/host/mv_symlink_test"
 "$out/host/mv_symlink_test"
-$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" \
+$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     "$root/utils/coreutils/tests/mv_dest_symlink_test.c" "$out/host/mv_close.o" \
-    -o "$out/host/mv_dest_symlink_test"
+    "$out/host/libastiautils.a" -o "$out/host/mv_dest_symlink_test"
 "$out/host/mv_dest_symlink_test"
-$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" \
+$clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     "$root/utils/coreutils/tests/mv_cross_fs_test.c" "$out/host/mv_close.o" \
-    -Wl,--wrap=write -Wl,--wrap=rename -o "$out/host/mv_cross_fs_test"
+    -Wl,--wrap=write -Wl,--wrap=rename "$out/host/libastiautils.a" -o "$out/host/mv_cross_fs_test"
 "$out/host/mv_cross_fs_test"
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter \
-    -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/tests/login_read_test.c" -o "$out/host/login_read_test"
+    -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/tests/login_read_test.c" "$out/host/libastiautils.a" -o "$out/host/login_read_test"
 "$out/host/login_read_test"
-$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/tests/read_retry_test.c" -o "$out/host/read_retry_test" \
+$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/tests/read_retry_test.c" "$out/host/libastiautils.a" -o "$out/host/read_retry_test" \
     -Wl,--wrap=read
 "$out/host/read_retry_test"
-$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/kernel/include" \
+$clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" -I "$root/kernel/include" \
     -I "$root/kernel/include/arch/x86_64" \
-    "$root/utils/coreutils/tests/ps_state_test.c" -o "$out/host/ps_state_test"
+    "$root/utils/coreutils/tests/ps_state_test.c" "$out/host/libastiautils.a" -o "$out/host/ps_state_test"
 "$out/host/ps_state_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function -pthread \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/tree_walk_test.c" \
-    -o "$out/host/tree_walk_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/tree_walk_test.c" \
+    "$out/host/libastiautils.a" -o "$out/host/tree_walk_test"
 "$out/host/tree_walk_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/chmod_mode_test.c" \
-    -o "$out/host/chmod_mode_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/chmod_mode_test.c" \
+    "$out/host/libastiautils.a" -o "$out/host/chmod_mode_test"
 "$out/host/chmod_mode_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/chmod_symlink_test.c" \
-    -o "$out/host/chmod_symlink_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/chmod_symlink_test.c" \
+    "$out/host/libastiautils.a" -o "$out/host/chmod_symlink_test"
 timeout 60 "$out/host/chmod_symlink_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/rm_root_guard_test.c" \
-    -o "$out/host/rm_root_guard_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/rm_root_guard_test.c" \
+    "$out/host/libastiautils.a" -o "$out/host/rm_root_guard_test"
 "$out/host/rm_root_guard_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/rm_symlink_swap_test.c" \
-    -o "$out/host/rm_symlink_swap_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/rm_symlink_swap_test.c" \
+    "$out/host/libastiautils.a" -o "$out/host/rm_symlink_swap_test"
 "$out/host/rm_symlink_swap_test"
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/rm.c" -o "$out/host/rm"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/src/rm.c" "$out/host/libastiautils.a" -o "$out/host/rm"
 # A symlink whose target is / is unlinked like any other link: the operand is
 # a symlink, not a directory, so the root guard must not follow it (#796).
 mkdir -p "$out/host/rm_guard"
@@ -406,7 +423,7 @@ mkdir -p "$out/root/bin" "$out/root/sbin" "$out/root/etc" "$out/root/tmp" \
 # A source operand that starts with '-' is a file after "--", as with the
 # standard tool.
 $clang -D_GNU_SOURCE -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/src/cp.c" -o "$out/host/cp"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/src/cp.c" "$out/host/libastiautils.a" -o "$out/host/cp"
 cp_dash_root=$(mktemp -d)
 mkdir -p "$cp_dash_root/dir"
 printf 'dash file\n' >"$cp_dash_root/-file"
@@ -442,12 +459,12 @@ grep -qxF 'target' "$cp_link_root/source_copy"
 # ln TARGET DIR creates DIR/<basename TARGET>, including the trailing-slash
 # form, and keeps relative symbolic-link targets verbatim (issue #819).
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -Dmain=cu_ln_main -I "$root/utils/coreutils/src" \
+    -D_POSIX_C_SOURCE=200809L -Dmain=cu_ln_main -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     -c "$root/utils/coreutils/src/ln.c" -o "$out/host/ln_dir_ln.o"
 $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-    -I "$root/utils/coreutils/src" \
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     "$root/utils/coreutils/tests/ln_dir_test.c" "$out/host/ln_dir_ln.o" \
-    -o "$out/host/ln_dir_test"
+    "$out/host/libastiautils.a" -o "$out/host/ln_dir_test"
 "$out/host/ln_dir_test"
 
 # mkdir -p must accept any path the host filesystem can represent up to
@@ -455,8 +472,8 @@ $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
 # relative mkdir/chdir/getcwd and absolute mkdir/open/stat past 300 bytes),
 # so this host pass only covers the argument handling of the host binary.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/src/mkdir.c" -o "$out/host/mkdir"
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/mkdir.c" "$out/host/libastiautils.a" -o "$out/host/mkdir"
 repeat_character() {
     repeat_value=
     repeat_index=0
@@ -487,8 +504,8 @@ grep -qF 'File name too long' "$out/host/mkdir_too_long.err"
 # pwd must print a working directory longer than the old 255-byte buffer and
 # any path up to PATH_MAX; the unit test also covers the getcwd ERANGE retry.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/src/pwd.c" -o "$out/host/pwd"
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/pwd.c" "$out/host/libastiautils.a" -o "$out/host/pwd"
 pwd_deep=$long_path_root
 while [ "${#pwd_deep}" -lt 300 ]; do
     pwd_deep=$pwd_deep/$(repeat_character p 100)
@@ -510,12 +527,12 @@ done
 printf '%s\n' "$pwd_max" >"$out/host/pwd_max.expected"
 cmp "$out/host/pwd_max.expected" "$out/host/pwd_max.out"
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     -Dmain=cu_pwd_main -Dgetcwd=pwd_test_getcwd -Dwrite=pwd_test_write \
     -c "$root/utils/coreutils/src/pwd.c" -o "$out/host/pwd_cwd_pwd.o"
 $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/pwd_cwd_test.c" \
-    "$out/host/pwd_cwd_pwd.o" -o "$out/host/pwd_cwd_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/pwd_cwd_test.c" \
+    "$out/host/pwd_cwd_pwd.o" "$out/host/io_pwd.o" "$out/host/libastiautils.a" -o "$out/host/pwd_cwd_test"
 "$out/host/pwd_cwd_test"
 
 # mkdir -p applies the umask to intermediate components exactly as it does to
@@ -556,8 +573,8 @@ fi
 # ls -l must print complete symlink targets; the old 256-byte buffer cut
 # targets longer than 255 bytes short.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/src/ls.c" -o "$out/host/ls"
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/ls.c" "$out/host/libastiautils.a" -o "$out/host/ls"
 for target_length in 255 256 300 4095; do
     long_target=$(repeat_character l "$target_length")
     long_link="$long_path_root/link-$target_length"
@@ -569,8 +586,8 @@ done
 # readlink must print complete targets up to PATH_MAX - 1 and reject anything
 # beyond its documented 4 * PATH_MAX cap instead of printing a prefix.
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
-    "$root/utils/coreutils/src/readlink.c" -o "$out/host/readlink"
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/readlink.c" "$out/host/libastiautils.a" -o "$out/host/readlink"
 ln -s coreutils_a "$long_path_root/readlink_short"
 printf 'coreutils_a\n' >"$out/host/readlink_short.expected"
 "$out/host/readlink" "$long_path_root/readlink_short" >"$out/host/readlink_short.out"
@@ -584,13 +601,13 @@ for target_length in 300 4095; do
     cmp "$out/host/readlink_$target_length.expected" "$out/host/readlink_$target_length.out"
 done
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
-    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     -Dmain=cu_readlink_main -Dreadlink=readlink_test_readlink \
     -Dwrite=readlink_test_write -c "$root/utils/coreutils/src/readlink.c" \
     -o "$out/host/readlink_target_readlink.o"
 $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-    -I "$root/utils/coreutils/src" "$root/utils/coreutils/tests/readlink_target_test.c" \
-    "$out/host/readlink_target_readlink.o" -o "$out/host/readlink_target_test"
+    -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" "$root/utils/coreutils/tests/readlink_target_test.c" \
+    "$out/host/readlink_target_readlink.o" "$out/host/io_readlink.o" "$out/host/libastiautils.a" -o "$out/host/readlink_target_test"
 "$out/host/readlink_target_test"
 
 # ls hides dot entries by default; -a adds . and .., -A adds dotfiles only.
@@ -649,6 +666,7 @@ for required in "$sysroot/lib/libc.so" "$ld_so"; do
 done
 mkdir -p "$out/root/lib"
 cp "$sysroot/lib/libc.so" "$out/root/lib/libc.so"
+cp "$sysroot/lib/libastiautils.so.1" "$out/root/lib/libastiautils.so.1"
 cp "$ld_so" "$out/root/lib/ld.astia.so"
 (cd "$out/root" && find sbin bin etc lib tmp dev -print |
     "$cpio" -o --format=newc --quiet) >"$out/initrd.cpio"

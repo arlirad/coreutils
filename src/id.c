@@ -452,7 +452,7 @@ int main(int argc, char** argv) {
         case 'h':
             return print_help();
         case 'v':
-            return cu_version("id");
+            return cu_tool_version("id");
         default:
             if (optopt != 0)
                 error_message("invalid option -- '%c'", optopt);

@@ -282,7 +282,7 @@ int main(int argc, char** argv) {
                            "      --version            output version information and "
                            "exit");
         case 'V':
-            return cu_version("cat");
+            return cu_tool_version("cat");
         default:
             return cu_usage("cat", "[OPTION]... [FILE]...");
         }

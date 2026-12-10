@@ -304,7 +304,7 @@ int main(int argc, char** argv) {
             if (cu_is_version(value)) {
                 free(files);
 
-                return cu_version("chmod");
+                return cu_tool_version("chmod");
             }
 
             if (strcmp(value, "--") == 0)

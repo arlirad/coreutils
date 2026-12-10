@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
                                options, sizeof options / sizeof options[0]);
 
     if (argc == 2 && cu_is_version(argv[1]))
-        return cu_version("pwd");
+        return cu_tool_version("pwd");
 
     if (argc != 1)
         return cu_usage("pwd", "");

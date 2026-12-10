@@ -586,7 +586,7 @@ int main(int argc, char** argv) {
         if (cu_is_version(path)) {
             free(operands);
 
-            return cu_version("ls");
+            return cu_tool_version("ls");
         }
 
         if (parse_options(path, &options) != 0) {

@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
                            "  -P  never follow symbolic links (default)");
 
         if (cu_is_version(path))
-            return cu_version("find");
+            return cu_tool_version("find");
 
         if (args.options && path[0] == '-') {
             if (__builtin_strcmp(path, "-H") == 0)

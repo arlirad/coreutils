@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
                                    options, sizeof options / sizeof options[0]);
 
         if (cu_is_version(argv[1]))
-            return cu_version("whoami");
+            return cu_tool_version("whoami");
 
         return cu_usage("whoami", "");
     }
