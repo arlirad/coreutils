@@ -2211,8 +2211,14 @@ int main(void) {
                                    "/tmp/coreutils_tree/nested_copy", NULL};
     char* cp_stdin[]            = {"cp", "-", "/tmp/coreutils_from_stdin", NULL};
     char* cp_stdin_self[]       = {"cp", "-", "/tmp/coreutils_stdin", NULL};
-    char* mv_file[]    = {"mv", "/tmp/coreutils_copy", "/tmp/coreutils_moved", NULL};
-    char* mv_replace[] = {"mv", "/tmp/coreutils_a", "/tmp/coreutils_moved", NULL};
+    char* mv_file[]       = {"mv", "/tmp/coreutils_copy", "/tmp/coreutils_moved", NULL};
+    char* mv_no_clobber[] = {"mv", "-n", "/tmp/coreutils_mv_no",
+                             "/tmp/coreutils_mv_existing", NULL};
+    char* mv_verbose[]    = {"mv", "-v", "/tmp/coreutils_mv_verbose",
+                             "/tmp/coreutils_mv_verbose_dst", NULL};
+    char* mv_target_dir[] = {"mv", "-t", "/tmp/coreutils_mv_target_dir",
+                             "/tmp/coreutils_mv_into", NULL};
+    char* mv_replace[]    = {"mv", "/tmp/coreutils_a", "/tmp/coreutils_moved", NULL};
     char* mv_missing[] = {"mv", "/tmp/coreutils_missing", "/tmp/coreutils_moved", NULL};
     char* rm_file[]    = {"rm", "/tmp/coreutils_moved", NULL};
     char* rm_missing[] = {"rm", "/tmp/coreutils_moved", NULL};
@@ -2367,6 +2373,11 @@ int main(void) {
         put_file("/tmp/--", "dashdash file\n") != 0 ||
         put_file("/tmp/--help", "help file\n") != 0 ||
         put_file("/tmp/-", "dash name\n") != 0 ||
+        put_file("/tmp/coreutils_mv_no", "no\n") != 0 ||
+        put_file("/tmp/coreutils_mv_existing", "keep\n") != 0 ||
+        put_file("/tmp/coreutils_mv_verbose", "v\n") != 0 ||
+        put_file("/tmp/coreutils_mv_into", "i\n") != 0 ||
+        mkdir("/tmp/coreutils_mv_target_dir", 0777) != 0 ||
         put_file("/tmp/coreutils_rm_verbose", "verbose\n") != 0 ||
         put_file("/tmp/coreutils_rm_prompt", "prompt\n") != 0 ||
         mkdir("/tmp/coreutils_rm_empty", 0777) != 0 ||
@@ -2600,6 +2611,14 @@ int main(void) {
         !is_file("/tmp/coreutils_from_stdin") ||
         check("cp stdin same file", cp_stdin_self, "alpha\n", 1, NULL, 0) ||
         !file_equals("/tmp/coreutils_stdin", "alpha\n") ||
+        check("mv -n", mv_no_clobber, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_mv_existing", "keep\n") ||
+        !is_file("/tmp/coreutils_mv_no") ||
+        check("mv -v", mv_verbose, NULL, 0,
+              "renamed '/tmp/coreutils_mv_verbose' -> '/tmp/coreutils_mv_verbose_dst'\n",
+              1) ||
+        check("mv -t", mv_target_dir, NULL, 0, NULL, 0) ||
+        !is_file("/tmp/coreutils_mv_target_dir/coreutils_mv_into") ||
         check("mv", mv_file, NULL, 0, NULL, 0) || !is_file("/tmp/coreutils_moved") ||
         check("mv replacement", mv_replace, NULL, 0, NULL, 0) ||
         is_file("/tmp/coreutils_a") || !is_file("/tmp/coreutils_moved") ||

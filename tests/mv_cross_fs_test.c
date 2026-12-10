@@ -455,12 +455,14 @@ static int move_onto_itself(const char* source_dir) {
 
     int failed = 0;
 
-    if (status != 0)
-        failed = fail_case("onto itself", "move failed");
+    /* The standard tool diagnoses a move onto the same file and leaves it
+       alone, before any rename. */
+    if (status == 0)
+        failed = fail_case("onto itself", "move unexpectedly succeeded");
     else if (!file_equals(path, "self\n"))
         failed = fail_case("onto itself", "file content changed");
-    else if (rename_calls != 1)
-        failed = fail_case("onto itself", "fast rename path not used");
+    else if (rename_calls != 0)
+        failed = fail_case("onto itself", "rename attempted for the same file");
 
     (void) unlink(path);
 
