@@ -17,7 +17,7 @@ static void expect(const char* what, const char* mode_text, mode_t start, int di
                    mode_t expected) {
     mode_t actual = 0;
 
-    int status = parse_mode(mode_text, start, directory, &actual);
+    int status = cu_parse_mode(mode_text, start, directory, &actual);
 
     if (status == 0 && actual == expected)
         return;
