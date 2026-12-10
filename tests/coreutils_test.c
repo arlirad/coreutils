@@ -2185,6 +2185,12 @@ int main(void) {
     char* mkdir_existing[]        = {"mkdir", "-p", "/tmp/coreutils_parent/child", NULL};
     char* mkdir_bad[]         = {"mkdir", "/tmp/coreutils_parent/missing/child", NULL};
     char* mkdir_file_parent[] = {"mkdir", "-p", "/tmp/coreutils_a/child", NULL};
+    char* mkdir_mode[]        = {"mkdir", "-m", "700", "/tmp/coreutils_mkdir_mode", NULL};
+    char* mkdir_symbolic[]    = {"mkdir", "-m",
+                                 "u=rwx,g=rx,o=", "/tmp/coreutils_mkdir_symbolic", NULL};
+    char* mkdir_verbose[]     = {"mkdir", "-pv", "/tmp/coreutils_mkdir_verbose/a", NULL};
+    char* mkdir_parent_mode[] = {
+        "mkdir", "-p", "-m", "700", "/tmp/coreutils_mkdir_parent/a", NULL};
     char* touch_create[]      = {"touch", "/tmp/coreutils_touch", NULL};
     char* touch_no_create[]   = {"touch", "-c", "/tmp/coreutils_touch_missing", NULL};
     char* touch_access_only[] = {"touch", "-a", "/tmp/coreutils_touch", NULL};
@@ -2533,7 +2539,17 @@ int main(void) {
         check("mkdir -p existing", mkdir_existing, NULL, 0, NULL, 0) ||
         check("mkdir missing parent", mkdir_bad, NULL, 1, NULL, 0) ||
         check("mkdir file parent", mkdir_file_parent, NULL, 1, NULL, 0) ||
-        mkdir_mode_checks() != 0 ||
+        check("mkdir -m", mkdir_mode, NULL, 0, NULL, 0) ||
+        !has_mode("/tmp/coreutils_mkdir_mode", 0700) ||
+        check("mkdir -m symbolic", mkdir_symbolic, NULL, 0, NULL, 0) ||
+        !has_mode("/tmp/coreutils_mkdir_symbolic", 0750) ||
+        check("mkdir -pv", mkdir_verbose, NULL, 0,
+              "mkdir: created directory '/tmp/coreutils_mkdir_verbose'\n"
+              "mkdir: created directory '/tmp/coreutils_mkdir_verbose/a'\n",
+              1) ||
+        check("mkdir -p -m", mkdir_parent_mode, NULL, 0, NULL, 0) ||
+        !is_directory("/tmp/coreutils_mkdir_parent") ||
+        !has_mode("/tmp/coreutils_mkdir_parent/a", 0700) || mkdir_mode_checks() != 0 ||
         check("touch create", touch_create, NULL, 0, NULL, 0) ||
         !is_file("/tmp/coreutils_touch") ||
         check("touch -c missing", touch_no_create, NULL, 0, NULL, 0) ||
