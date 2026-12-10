@@ -2221,6 +2221,13 @@ int main(void) {
     char* touch_reference[] = {"touch", "-r", "/tmp/coreutils_touch_date",
                                "/tmp/coreutils_touch_ref", NULL};
     char* cp_file[]         = {"cp", "/tmp/coreutils_a", "/tmp/coreutils_copy", NULL};
+    char* cp_verbose[] = {"cp", "-v", "/tmp/coreutils_a", "/tmp/coreutils_cp_v_verbose",
+                          NULL};
+    char* cp_hard[] = {"cp", "-l", "/tmp/coreutils_a", "/tmp/coreutils_cp_l_hard", NULL};
+    char* cp_symbolic[] = {"cp", "-s", "/tmp/coreutils_a", "/tmp/coreutils_cp_s_sym",
+                           NULL};
+    char* cp_preserve[] = {"cp", "-p", "/tmp/coreutils_mode_src",
+                           "/tmp/coreutils_cp_p_preserve", NULL};
     char* cp_mode[] = {"cp", "/tmp/coreutils_mode_src", "/tmp/coreutils_mode_copy", NULL};
     char* cp_self[] = {"cp", "/tmp/coreutils_a", "/tmp/coreutils_a", NULL};
     char* cp_hardlink[]  = {"cp", "/tmp/coreutils_a", "/tmp/coreutils_cp_hard", NULL};
@@ -2593,6 +2600,14 @@ int main(void) {
         check("cp hard link", cp_hardlink, NULL, 1, NULL, 0) ||
         !file_equals("/tmp/coreutils_cp_hard", "alpha\n") ||
         unlink("/tmp/coreutils_cp_hard") != 0 ||
+        check("cp -v", cp_verbose, NULL, 0,
+              "'/tmp/coreutils_a' -> '/tmp/coreutils_cp_v_verbose'\n", 1) ||
+        check("cp -l", cp_hard, NULL, 0, NULL, 0) ||
+        !same_file("/tmp/coreutils_a", "/tmp/coreutils_cp_l_hard") ||
+        check("cp -s", cp_symbolic, NULL, 0, NULL, 0) ||
+        !is_symlink("/tmp/coreutils_cp_s_sym") ||
+        check("cp -p", cp_preserve, NULL, 0, NULL, 0) ||
+        !has_mode("/tmp/coreutils_cp_p_preserve", 0640) ||
         check("cp symlink alias", cp_symlink, NULL, 1, NULL, 0) ||
         !file_equals("/tmp/coreutils_a", "alpha\n") ||
         check("cp -r same directory", cp_recursive_self, NULL, 1, NULL, 0) ||
