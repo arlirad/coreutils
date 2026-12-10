@@ -98,7 +98,9 @@ static void swap_case(const char* base) {
     swap_target = victim;
     swap_state  = 0;
 
-    if (remove_path(tree, 1) == 0) {
+    recursive = 1;
+
+    if (remove_path(tree) == 0) {
         fprintf(stderr, "recursive removal followed the swapped-in symlink: %s\n", tree);
 
         failures = 1;
@@ -138,7 +140,9 @@ static void nested_symlink_case(const char* base) {
         return;
     }
 
-    if (remove_path(tree, 1) != 0) {
+    recursive = 1;
+
+    if (remove_path(tree) != 0) {
         fprintf(stderr, "recursive removal refused a symlink child: %s\n", tree);
 
         failures = 1;

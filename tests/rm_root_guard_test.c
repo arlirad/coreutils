@@ -143,7 +143,9 @@ int main(void) {
         return 1;
     }
 
-    if (remove_path(tree, 1) != 0) {
+    recursive = 1;
+
+    if (remove_path(tree) != 0) {
         fprintf(stderr, "recursive removal below the root failed: %s\n", tree);
 
         failures = 1;
