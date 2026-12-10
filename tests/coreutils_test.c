@@ -1598,6 +1598,15 @@ static int sort_operand_checks(void) {
     char* sort_separator[]       = {"sort", "--", NULL};
     char* sort_file_and_stdin[]  = {"sort", "/tmp/coreutils_sort_operand", "-", NULL};
     char* sort_option_and_file[] = {"sort", "-r", "/tmp/coreutils_sort_operand", NULL};
+    char* sort_numeric[]         = {"sort", "-n", NULL};
+    char* sort_key[]             = {"sort", "-t", ":", "-k2,2n", NULL};
+    char* sort_fold[]            = {"sort", "-f", NULL};
+    char* sort_month[]           = {"sort", "-M", NULL};
+    char* sort_human[]           = {"sort", "-h", NULL};
+    char* sort_version[]         = {"sort", "-V", NULL};
+    char* sort_check_bad[]       = {"sort", "-c", NULL};
+    char* sort_check_ok[]        = {"sort", "-c", NULL};
+    char* sort_write[]           = {"sort", "-o", "/tmp/coreutils_sort_out", NULL};
 
     if (put_file("/tmp/coreutils_sort_operand", "mike\n") != 0)
         return fail("sort operand fixture setup");
@@ -1616,9 +1625,21 @@ static int sort_operand_checks(void) {
         check("sort -- stdin", sort_separator, "b\na\n", 0, "a\nb\n", 1) ||
         check("sort file and stdin", sort_file_and_stdin, "alpha\nzulu\n", 0,
               "alpha\nmike\nzulu\n", 1) ||
-        check("sort -r file", sort_option_and_file, NULL, 0, "mike\n", 1);
+        check("sort -r file", sort_option_and_file, NULL, 0, "mike\n", 1) ||
+        check("sort -n", sort_numeric, "10\n9\n-2\n", 0, "-2\n9\n10\n", 1) ||
+        check("sort -k", sort_key, "x:3\ny:1\nz:2\n", 0, "y:1\nz:2\nx:3\n", 1) ||
+        check("sort -f", sort_fold, "apple\nBanana\nApple\n", 0, "Apple\napple\nBanana\n",
+              1) ||
+        check("sort -M", sort_month, "Feb\nJan\nzzz\n", 0, "zzz\nJan\nFeb\n", 1) ||
+        check("sort -h", sort_human, "3K\n2M\n1\n", 0, "1\n3K\n2M\n", 1) ||
+        check("sort -V", sort_version, "a10\na9\na1\n", 0, "a1\na9\na10\n", 1) ||
+        check("sort -c disorder", sort_check_bad, "b\na\n", 1, NULL, 0) ||
+        check("sort -c sorted", sort_check_ok, "a\nb\n", 0, NULL, 0) ||
+        check("sort -o", sort_write, "b\na\n", 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_sort_out", "a\nb\n");
 
     (void) unlink("/tmp/coreutils_sort_operand");
+    (void) unlink("/tmp/coreutils_sort_out");
 
     return status;
 }

@@ -368,9 +368,8 @@ int main(void) {
     snprintf(error_path, sizeof error_path, "%s/stderr", root);
     snprintf(count_path, sizeof count_path, "%s/count", root);
 
-    const char* text        = "one\ntwo\nthree\n";
-    const char* sort_input  = "two\nthree\none\n";
-    const char* sort_output = "one\nthree\ntwo\n";
+    const char* text       = "one\ntwo\nthree\n";
+    const char* sort_input = "two\nthree\none\n";
 
     char wc_expected[TEST_PATH_CAP + 16];
 
@@ -394,8 +393,8 @@ int main(void) {
          NULL, NULL, 0},
         {"grep input close", cu_grep_main, grep_argv, 3, text, 1, 2, "two\n", NULL, 1, 0,
          NULL, NULL, 0},
-        {"sort input close", cu_sort_main, sort_argv, 2, sort_input, 1, 1, sort_output,
-         NULL, 1, 0, NULL, NULL, 0},
+        {"sort input close", cu_sort_main, sort_argv, 2, sort_input, 1, 2, NULL, NULL, 1,
+         0, NULL, NULL, 0},
         {"cp input close", cu_cp_main, cp_input_close, 3, text, 1, 1, NULL, text, 2, 0,
          NULL, NULL, 0},
         {"cp output close", cu_cp_main, cp_output_close, 3, text, 2, 1, NULL, text, 2, 0,
