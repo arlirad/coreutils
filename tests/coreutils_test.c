@@ -2383,6 +2383,14 @@ int main(void) {
     char* cut_bytes[]        = {"cut", "-b", "2-3", NULL};
     char* cut_chars[]        = {"cut", "-c", "1,3", NULL};
     char* tee_file[]         = {"tee", "/tmp/coreutils_tee", NULL};
+    char* printf_simple[]    = {"printf", "%s-%d\n", "x", "7", NULL};
+    char* printf_reuse[]     = {"printf", "<%s>", "a", "b", NULL};
+    char* printf_escape[]    = {"printf", "a\tb\n", NULL};
+    char* test_file[]        = {"test", "-f", "/tmp/coreutils_b", NULL};
+    char* test_false[]       = {"test", "1", "-eq", "2", NULL};
+    char* bracket_dir[]      = {"[", "-d", "/tmp", "]", NULL};
+    char* seq_simple[]       = {"seq", "3", NULL};
+    char* seq_step[]         = {"seq", "1", "2", "5", NULL};
     char* whoami[]           = {"whoami", NULL};
     char* login[]            = {"login", NULL};
 
@@ -2870,6 +2878,14 @@ int main(void) {
               1) ||
         check("cut multibyte delimiter", cut_multibyte, "one\xc3\xa9two\n", 1, NULL, 0) ||
         check("tee", tee_file, "tee input\n", 0, NULL, 0) ||
+        check("printf", printf_simple, NULL, 0, "x-7\n", 1) ||
+        check("printf reuse", printf_reuse, NULL, 0, "<a><b>", 1) ||
+        check("printf escape", printf_escape, NULL, 0, "a\tb\n", 1) ||
+        check("test file", test_file, NULL, 0, NULL, 0) ||
+        check("test false", test_false, NULL, 1, NULL, 0) ||
+        check("[ dir", bracket_dir, NULL, 0, NULL, 0) ||
+        check("seq", seq_simple, NULL, 0, "1\n2\n3\n", 1) ||
+        check("seq step", seq_step, NULL, 0, "1\n3\n5\n", 1) ||
         !file_equals("/tmp/coreutils_tee", "tee input\n") || 0)
         return 1;
 
