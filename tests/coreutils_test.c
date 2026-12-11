@@ -30,7 +30,8 @@ static const char* uname_all_expected(void) {
 
     snprintf(release, sizeof release, "%s", ASTIA_VERSION_STRING);
     snprintf(version, sizeof version, "Astia %s", ASTIA_VERSION_STRING);
-    snprintf(expected, sizeof expected, "Astia astia %s %s x86_64\n", release, version);
+    snprintf(expected, sizeof expected, "Astia astia %s %s x86_64 Astia\n", release,
+             version);
 
     return expected;
 }
@@ -42,7 +43,8 @@ static int fail(const char* what) {
 }
 
 static int uname_expected_is_current(void) {
-    return strcmp(uname_all_expected(), "Astia astia 0.1 Astia kernel x86_64\n") != 0;
+    return strcmp(uname_all_expected(), "Astia astia 0.1 Astia kernel x86_64 Astia\n") !=
+           0;
 }
 
 static int put_file(const char* path, const char* text) {
@@ -2194,6 +2196,7 @@ int main(void) {
     char* env_known[]            = {"Z=1", "A=2", "M=3", NULL};
     char* env_duplicates[]       = {"B=2", "A=1", "B=3", NULL};
     char* uname[]                = {"uname", NULL};
+    char* uname_operating[]      = {"uname", "-o", NULL};
     char* uname_all[]            = {"uname", "-a", NULL};
     char* uname_bad[]            = {"uname", "--bad", NULL};
 
@@ -2277,10 +2280,12 @@ int main(void) {
     char* chmod_recursive[]      = {"chmod", "-R", "640", "/tmp/coreutils_tree", NULL};
     char* chmod_bad[]            = {"chmod", "not-a-mode", "/tmp/coreutils_mode", NULL};
     char* basename_path[]        = {"basename", "/usr/local/bin/astia", NULL};
+    char* basename_multiple[]    = {"basename", "-a", "/a/b", "c/d", NULL};
     char* basename_suffix[]      = {"basename", "/usr/local/bin/astia.c", ".c", NULL};
     char* basename_root[]        = {"basename", "///", NULL};
     char* basename_same_suffix[] = {"basename", "name", "name", NULL};
     char* dirname_path[]         = {"dirname", "/usr/local/bin/astia", NULL};
+    char* dirname_multiple[]     = {"dirname", "/a/b", "c/d", NULL};
     char* dirname_plain[]        = {"dirname", "astia", NULL};
     char* dirname_trailing[]     = {"dirname", "/usr/local/bin///", NULL};
     char* dirname_root[]         = {"dirname", "///", NULL};
@@ -2602,6 +2607,7 @@ int main(void) {
         check("env invalid option", env_bad_option, NULL, 125, NULL, 0) ||
         check("env missing path command", env_bad, NULL, 127, NULL, 0) ||
         check("uname", uname, NULL, 0, "Astia\n", 1) ||
+        check("uname -o", uname_operating, NULL, 0, "Astia\n", 1) ||
         check("uname -a", uname_all, NULL, 0, uname_all_expected(), 1) ||
         check("uname -a -m", uname_all_machine, NULL, 0, uname_all_expected(), 1) ||
         check("uname -m -a", uname_machine_all, NULL, 0, uname_all_expected(), 1) ||
@@ -2736,10 +2742,12 @@ int main(void) {
         check("rm -r tree", rm_tree, NULL, 0, NULL, 0) || cp_stdin_dir_checks() != 0 ||
         check("rm -r missing", rm_tree_bad, NULL, 1, NULL, 0) ||
         check("basename", basename_path, NULL, 0, "astia\n", 1) ||
+        check("basename -a", basename_multiple, NULL, 0, "b\nd\n", 1) ||
         check("basename suffix", basename_suffix, NULL, 0, "astia\n", 1) ||
         check("basename root", basename_root, NULL, 0, "/\n", 1) ||
         check("basename identical suffix", basename_same_suffix, NULL, 0, "name\n", 1) ||
         check("dirname", dirname_path, NULL, 0, "/usr/local/bin\n", 1) ||
+        check("dirname multiple", dirname_multiple, NULL, 0, "/a\nc\n", 1) ||
         check("dirname plain", dirname_plain, NULL, 0, ".\n", 1) ||
         check("dirname trailing", dirname_trailing, NULL, 0, "/usr/local\n", 1) ||
         check("dirname root", dirname_root, NULL, 0, "/\n", 1) ||

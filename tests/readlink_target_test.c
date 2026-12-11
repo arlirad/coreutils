@@ -196,7 +196,7 @@ static void test_beyond_cap(void) {
 
     CHECK(run_readlink() == 1);
     CHECK(captured_stdout_length == 0);
-    CHECK(strcmp(captured_stderr, "readlink: File name too long\n") == 0);
+    CHECK(strcmp(captured_stderr, "readlink: /link: File name too long\n") == 0);
     CHECK(request_count == 3);
     CHECK(requests[request_count - 1] == TEST_MAX_CAPACITY);
 }
@@ -209,7 +209,7 @@ static void test_far_beyond_cap(void) {
 
     CHECK(run_readlink() == 1);
     CHECK(captured_stdout_length == 0);
-    CHECK(strcmp(captured_stderr, "readlink: File name too long\n") == 0);
+    CHECK(strcmp(captured_stderr, "readlink: /link: File name too long\n") == 0);
     CHECK(request_count == 3);
     CHECK(requests[request_count - 1] == TEST_MAX_CAPACITY);
 }
@@ -221,7 +221,7 @@ static void test_always_erange(void) {
 
     CHECK(run_readlink() == 1);
     CHECK(captured_stdout_length == 0);
-    CHECK(strcmp(captured_stderr, "readlink: File name too long\n") == 0);
+    CHECK(strcmp(captured_stderr, "readlink: /link: File name too long\n") == 0);
     CHECK(request_count == 3);
     CHECK(requests[request_count - 1] == TEST_MAX_CAPACITY);
 }
