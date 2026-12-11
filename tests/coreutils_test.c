@@ -1111,8 +1111,8 @@ static int ls_symlink_checks(void) {
 
     int status = 0;
 
-    if (check("ls symlink to file", ls_symlink_file, NULL, 0, "coreutils_link\n", 1) !=
-            0 ||
+    if (check("ls symlink to file", ls_symlink_file, NULL, 0, "/tmp/coreutils_link\n",
+              1) != 0 ||
         check("ls -l symlink", ls_long, NULL, 0, " -> coreutils_a\n", 0) != 0 ||
         check("ls symlink to directory", ls_symlink_dir, NULL, 0, "sample\n", 1) != 0 ||
         check("ls -l symlink to directory", ls_symlink_dir_long, NULL, 0,
@@ -2122,41 +2122,47 @@ int main(void) {
     if (fork_cow_checks() != 0)
         return 1;
 
-    char* cat_stdin[]          = {"cat", NULL};
-    char* cat_stdin_dash[]     = {"cat", "-", NULL};
-    char* cat_file_stdin[]     = {"cat", "/tmp/coreutils_a", "-", NULL};
-    char* cat_files[]          = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
-    char* cat_missing[]        = {"cat", "/tmp/coreutils_missing", NULL};
-    char* cat_dash_file[]      = {"cat", "--", "-file", NULL};
-    char* cat_dash_dash[]      = {"cat", "--", "--", NULL};
-    char* cat_dash_help[]      = {"cat", "--", "--help", NULL};
-    char* cat_dash_stdin[]     = {"cat", "--", "-", NULL};
-    char* cat_dash_mix[]       = {"cat", "-", "--", "-", NULL};
-    char* cat_dash_literal[]   = {"cat", "./-", NULL};
-    char* cat_dash_only[]      = {"cat", "--", NULL};
-    char* cat_dash_missing[]   = {"cat", "--", "-missing", "--", NULL};
-    char* cat_number[]         = {"cat", "-n", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_number_blank[]   = {"cat", "-b", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_squeeze[]        = {"cat", "-s", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_squeeze_number[] = {"cat", "-ns", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_ends[]           = {"cat", "-E", "/tmp/coreutils_b", NULL};
-    char* cat_show_all[]       = {"cat", "-A", "/tmp/coreutils_cat_controls", NULL};
-    char* cat_tabs[]           = {"cat", "-T", "/tmp/coreutils_cat_controls", NULL};
-    char* cat_nonprinting[]    = {"cat", "-v", "/tmp/coreutils_cat_controls", NULL};
-    char* cat_number_files[]   = {"cat", "-n", "/tmp/coreutils_a", "/tmp/coreutils_b",
-                                  NULL};
-    char* head_lines[]         = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
-    char* head_bytes[]         = {"head", "-c", "4", "/tmp/coreutils_lines", NULL};
-    char* head_elide_lines[]   = {"head", "-n", "-1", "/tmp/coreutils_lines", NULL};
-    char* head_elide_bytes[]   = {"head", "-c", "-2", "/tmp/coreutils_lines", NULL};
-    char* head_obsolete[]      = {"head", "-2", "/tmp/coreutils_lines", NULL};
-    char* head_verbose[]       = {"head", "-v", "/tmp/coreutils_lines", NULL};
-    char* head_bad[]           = {"head", "-n", NULL};
-    char* head_bad_text[]      = {"head", "-n", "not-a-number", NULL};
-    char* wc_files[]           = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
-    char* wc_bad[]             = {"wc", "--bad", NULL};
-    char* ls_dir[]             = {"ls", "/bin", NULL};
-    char* ls_multi[]           = {"ls", "/bin", "/sbin", NULL};
+    char* cat_stdin[]           = {"cat", NULL};
+    char* cat_stdin_dash[]      = {"cat", "-", NULL};
+    char* cat_file_stdin[]      = {"cat", "/tmp/coreutils_a", "-", NULL};
+    char* cat_files[]           = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* cat_missing[]         = {"cat", "/tmp/coreutils_missing", NULL};
+    char* cat_dash_file[]       = {"cat", "--", "-file", NULL};
+    char* cat_dash_dash[]       = {"cat", "--", "--", NULL};
+    char* cat_dash_help[]       = {"cat", "--", "--help", NULL};
+    char* cat_dash_stdin[]      = {"cat", "--", "-", NULL};
+    char* cat_dash_mix[]        = {"cat", "-", "--", "-", NULL};
+    char* cat_dash_literal[]    = {"cat", "./-", NULL};
+    char* cat_dash_only[]       = {"cat", "--", NULL};
+    char* cat_dash_missing[]    = {"cat", "--", "-missing", "--", NULL};
+    char* cat_number[]          = {"cat", "-n", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_number_blank[]    = {"cat", "-b", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_squeeze[]         = {"cat", "-s", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_squeeze_number[]  = {"cat", "-ns", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_ends[]            = {"cat", "-E", "/tmp/coreutils_b", NULL};
+    char* cat_show_all[]        = {"cat", "-A", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_tabs[]            = {"cat", "-T", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_nonprinting[]     = {"cat", "-v", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_number_files[]    = {"cat", "-n", "/tmp/coreutils_a", "/tmp/coreutils_b",
+                                   NULL};
+    char* head_lines[]          = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
+    char* head_bytes[]          = {"head", "-c", "4", "/tmp/coreutils_lines", NULL};
+    char* head_elide_lines[]    = {"head", "-n", "-1", "/tmp/coreutils_lines", NULL};
+    char* head_elide_bytes[]    = {"head", "-c", "-2", "/tmp/coreutils_lines", NULL};
+    char* head_obsolete[]       = {"head", "-2", "/tmp/coreutils_lines", NULL};
+    char* head_verbose[]        = {"head", "-v", "/tmp/coreutils_lines", NULL};
+    char* head_bad[]            = {"head", "-n", NULL};
+    char* head_bad_text[]       = {"head", "-n", "not-a-number", NULL};
+    char* wc_files[]            = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* wc_bad[]              = {"wc", "--bad", NULL};
+    char* ls_dir[]              = {"ls", "/bin", NULL};
+    char* ls_reverse[]          = {"ls", "-r", "/tmp/coreutils_ls_col", NULL};
+    char* ls_classify[]         = {"ls", "-F", "/tmp/coreutils_ls_classify", NULL};
+    char* ls_directory_itself[] = {"ls", "-d", "/tmp/coreutils_ls_col", NULL};
+    char* ls_time[]             = {"ls", "-t", "/tmp/coreutils_ls_time", NULL};
+    char* ls_size[]             = {"ls", "-S", "/tmp/coreutils_ls_size", NULL};
+    char* ls_recursive[]        = {"ls", "-R", "/tmp/coreutils_ls_recursive", NULL};
+    char* ls_multi[]            = {"ls", "/bin", "/sbin", NULL};
     char* ls_two_dirs[] = {"ls", "/tmp/coreutils_ls_col", "/tmp/coreutils_ls_color",
                            NULL};
     char* ls_file_dir[] = {"ls", "/tmp/coreutils_a", "/tmp/coreutils_ls_empty", NULL};
@@ -2404,6 +2410,19 @@ int main(void) {
         put_file("/tmp/--", "dashdash file\n") != 0 ||
         put_file("/tmp/--help", "help file\n") != 0 ||
         put_file("/tmp/-", "dash name\n") != 0 ||
+        mkdir("/tmp/coreutils_ls_classify", 0777) != 0 ||
+        mkdir("/tmp/coreutils_ls_classify/sub", 0777) != 0 ||
+        put_file("/tmp/coreutils_ls_classify/file", "f\n") != 0 ||
+        mkdir("/tmp/coreutils_ls_time", 0777) != 0 ||
+        put_file("/tmp/coreutils_ls_time/older", "o\n") != 0 ||
+        put_file("/tmp/coreutils_ls_time/newer", "n\n") != 0 ||
+        mkdir("/tmp/coreutils_ls_size", 0777) != 0 ||
+        put_file("/tmp/coreutils_ls_size/smaller", "s\n") != 0 ||
+        put_file("/tmp/coreutils_ls_size/bigger", "0123456789\n") != 0 ||
+        mkdir("/tmp/coreutils_ls_recursive", 0777) != 0 ||
+        put_file("/tmp/coreutils_ls_recursive/file", "f\n") != 0 ||
+        mkdir("/tmp/coreutils_ls_recursive/sub", 0777) != 0 ||
+        put_file("/tmp/coreutils_ls_recursive/sub/nested", "n\n") != 0 ||
         put_file("/tmp/coreutils_mv_no", "no\n") != 0 ||
         put_file("/tmp/coreutils_mv_existing", "keep\n") != 0 ||
         put_file("/tmp/coreutils_mv_verbose", "v\n") != 0 ||
@@ -2528,7 +2547,16 @@ int main(void) {
               "/tmp/coreutils_ls_color:\nsub\n",
               1) ||
         check("ls file and directory", ls_file_dir, NULL, 0,
-              "coreutils_a\n\n/tmp/coreutils_ls_empty:\n", 1) ||
+              "/tmp/coreutils_a\n\n/tmp/coreutils_ls_empty:\n", 1) ||
+        check("ls -r", ls_reverse, NULL, 0, "gamma\ndelta\nbeta\nalpha\n", 1) ||
+        check("ls -F", ls_classify, NULL, 0, "file\nsub/\n", 1) ||
+        check("ls -d", ls_directory_itself, NULL, 0, "/tmp/coreutils_ls_col\n", 1) ||
+        check("ls -t", ls_time, NULL, 0, "newer\nolder\n", 1) ||
+        check("ls -S", ls_size, NULL, 0, "bigger\nsmaller\n", 1) ||
+        check("ls -R", ls_recursive, NULL, 0,
+              "/tmp/coreutils_ls_recursive:\nfile\nsub\n\n"
+              "/tmp/coreutils_ls_recursive/sub:\nnested\n",
+              1) ||
         check("ls invalid", ls_bad, NULL, 1, NULL, 0) || ln_checks() != 0 ||
         ls_symlink_checks() != 0 || ls_hidden_checks() != 0 || ls_mode_checks() != 0 ||
         symlink("missing", "/tmp/coreutils_dangling") != 0 ||

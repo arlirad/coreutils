@@ -18,6 +18,9 @@ typedef struct {
     size_t width;
     mode_t mode;
     int    has_mode;
+    long   mtime;
+    long   mtime_nsec;
+    long   size;
 } ls_entry;
 
 typedef struct {
@@ -27,7 +30,19 @@ typedef struct {
     int    all;
     int    almost_all;
     size_t width;
+    int    reverse;
+    int    sort_time;
+    int    sort_size;
+    int    recursive;
+    int    directory_only;
+    int    human;
+    int    classify;
+    int    slash_only;
+    int    one_per_line;
 } ls_options;
+
+/* qsort has no context argument. */
+static const ls_options* sort_options;
 
 static char* join_path(const char* parent, const char* name) {
     size_t a = strlen(parent), b = strlen(name);
@@ -58,13 +73,49 @@ static char* duplicate_name(const char* name) {
     return copy;
 }
 
-static int put_name(const char* name, mode_t mode, int has_mode, int color) {
-    const char* code = color && has_mode ? cu_ls_color_code(mode) : 0;
-    if (code == 0)
-        return cu_puts(name);
+static char indicator_char(mode_t mode, const ls_options* options) {
+    if (S_ISDIR(mode))
+        return options->classify || options->slash_only ? '/' : 0;
 
-    if (cu_puts(code) < 0 || cu_puts(name) < 0 || cu_puts("\033[0m") < 0)
+    if (!options->classify)
+        return 0;
+
+    if (S_ISLNK(mode))
+        return '@';
+
+    if (S_ISFIFO(mode))
+        return '|';
+
+    if (S_ISSOCK(mode))
+        return '=';
+
+    if (S_ISREG(mode) && (mode & (S_IXUSR | S_IXGRP | S_IXOTH)) != 0)
+        return '*';
+
+    return 0;
+}
+
+static int put_name(const char* name, mode_t mode, int has_mode, int color,
+                    const ls_options* options) {
+    const char* code = color && has_mode ? cu_ls_color_code(mode) : 0;
+    if (code != 0) {
+        if (cu_puts(code) < 0)
+            return -1;
+    }
+
+    if (cu_puts(name) < 0)
         return -1;
+
+    if (code != 0 && cu_puts("\033[0m") < 0)
+        return -1;
+
+    char indicator = has_mode ? indicator_char(mode, options) : 0;
+    if (indicator != 0) {
+        char value = indicator;
+
+        if (cu_write_all(CU_STDOUT, &value, 1) < 0)
+            return -1;
+    }
 
     return 0;
 }
@@ -133,7 +184,27 @@ static int print_symlink_target(const char* path) {
     }
 }
 
-static int print_detailed(const char* path, const char* name, int color) {
+static void human_size(long value, char* buffer, size_t capacity) {
+    static const char units[] = "KMGTPE";
+    double            scaled  = (double) value;
+    int               unit    = -1;
+
+    while (scaled >= 1024.0 && unit + 1 < (int) sizeof units - 1) {
+        scaled /= 1024.0;
+
+        ++unit;
+    }
+
+    if (unit < 0)
+        snprintf(buffer, capacity, "%ld", value);
+    else if (scaled < 10.0)
+        snprintf(buffer, capacity, "%.1f%c", scaled, units[unit]);
+    else
+        snprintf(buffer, capacity, "%.0f%c", scaled, units[unit]);
+}
+
+static int print_detailed(const char* path, const char* name, int color,
+                          const ls_options* options) {
     struct stat info;
 
     if (lstat(path, &info) < 0)
@@ -143,16 +214,22 @@ static int print_detailed(const char* path, const char* name, int color) {
 
     cu_ls_mode_string(info.st_mode, mode);
 
+    char size_text[32];
+
+    if (options->human)
+        human_size((long) info.st_size, size_text, sizeof size_text);
+    else
+        snprintf(size_text, sizeof size_text, "%ld", (long) info.st_size);
+
     char line[256];
-    int  length =
-        snprintf(line, sizeof line, "%s %lu %u %u %ld %ld ", mode, info.st_nlink,
-                 info.st_uid, info.st_gid, (long) info.st_size, (long) info.st_mtime);
+    int  length = snprintf(line, sizeof line, "%s %lu %u %u %s %ld ", mode, info.st_nlink,
+                           info.st_uid, info.st_gid, size_text, (long) info.st_mtime);
 
     if (length < 0 || (size_t) length >= sizeof line ||
         cu_write_all(CU_STDOUT, line, (size_t) length) < 0)
         return 1;
 
-    if (put_name(name, info.st_mode, 1, color) < 0)
+    if (put_name(name, info.st_mode, 1, color, options) < 0)
         return 1;
 
     if (S_ISLNK(info.st_mode) && print_symlink_target(path) != 0)
@@ -162,7 +239,25 @@ static int print_detailed(const char* path, const char* name, int color) {
 }
 
 static int compare_entries(const void* left, const void* right) {
-    return strcmp(((const ls_entry*) left)->name, ((const ls_entry*) right)->name);
+    const ls_entry* first  = (const ls_entry*) left;
+    const ls_entry* second = (const ls_entry*) right;
+
+    int result = 0;
+
+    if (sort_options->sort_time) {
+        if (first->mtime != second->mtime)
+            result = first->mtime > second->mtime ? -1 : 1;
+        else if (first->mtime_nsec != second->mtime_nsec)
+            result = first->mtime_nsec > second->mtime_nsec ? -1 : 1;
+    }
+    else if (sort_options->sort_size) {
+        result = first->size > second->size ? -1 : first->size < second->size ? 1 : 0;
+    }
+
+    if (result == 0)
+        result = strcmp(first->name, second->name);
+
+    return sort_options->reverse ? -result : result;
 }
 
 static void free_entries(ls_entry* entries, size_t count) {
@@ -175,6 +270,8 @@ static void free_entries(ls_entry* entries, size_t count) {
 
     free(entries);
 }
+
+static int list_directory(const char* path, int headers, const ls_options* options);
 
 static int is_dot_entry(const char* name) {
     return strcmp(name, ".") == 0 || strcmp(name, "..") == 0;
@@ -197,7 +294,7 @@ static int reserve_entry(ls_entry** entries, size_t* capacity, size_t needed) {
 }
 
 static int append_entry(ls_entry** entries, size_t* used, size_t* capacity,
-                        const char* path, const char* name, int color) {
+                        const char* path, const char* name, int need_info) {
     if (reserve_entry(entries, capacity, *used) != 0)
         return -1;
 
@@ -207,18 +304,24 @@ static int append_entry(ls_entry** entries, size_t* used, size_t* capacity,
 
     ls_entry* entry = &(*entries)[*used];
 
-    entry->name     = copy;
-    entry->width    = strlen(copy);
-    entry->mode     = 0;
-    entry->has_mode = 0;
+    entry->name       = copy;
+    entry->width      = strlen(copy);
+    entry->mode       = 0;
+    entry->has_mode   = 0;
+    entry->mtime      = 0;
+    entry->mtime_nsec = 0;
+    entry->size       = 0;
 
-    if (color) {
+    if (need_info) {
         char*       child = join_path(path, copy);
         struct stat info;
 
         if (child != 0 && lstat(child, &info) == 0) {
-            entry->mode     = info.st_mode;
-            entry->has_mode = 1;
+            entry->mode       = info.st_mode;
+            entry->has_mode   = 1;
+            entry->mtime      = (long) info.st_mtim.tv_sec;
+            entry->mtime_nsec = (long) info.st_mtim.tv_nsec;
+            entry->size       = (long) info.st_size;
         }
 
         free(child);
@@ -233,15 +336,17 @@ static int collect_entries(const char* path, DIR* directory, const ls_options* o
                            ls_entry** result, size_t* count) {
     ls_entry* entries = 0;
 
-    size_t used     = 0;
-    size_t capacity = 0;
-    int    error    = 0;
-    int    color    = options->color && !options->detailed;
-    int    hidden   = options->all || options->almost_all;
+    size_t used      = 0;
+    size_t capacity  = 0;
+    int    error     = 0;
+    int    color     = options->color && !options->detailed;
+    int    hidden    = options->all || options->almost_all;
+    int    need_info = color || options->sort_time || options->sort_size ||
+                    options->classify || options->slash_only || options->recursive;
 
     if (options->all) {
-        if (append_entry(&entries, &used, &capacity, path, ".", color) != 0 ||
-            append_entry(&entries, &used, &capacity, path, "..", color) != 0)
+        if (append_entry(&entries, &used, &capacity, path, ".", need_info) != 0 ||
+            append_entry(&entries, &used, &capacity, path, "..", need_info) != 0)
             error = ENOMEM;
     }
 
@@ -263,7 +368,8 @@ static int collect_entries(const char* path, DIR* directory, const ls_options* o
         if (!hidden && item->d_name[0] == '.')
             continue;
 
-        if (append_entry(&entries, &used, &capacity, path, item->d_name, color) != 0) {
+        if (append_entry(&entries, &used, &capacity, path, item->d_name, need_info) !=
+            0) {
             error = ENOMEM;
 
             break;
@@ -284,10 +390,11 @@ static int collect_entries(const char* path, DIR* directory, const ls_options* o
     return 0;
 }
 
-static int print_lines(const ls_entry* entries, size_t count, int color) {
+static int print_lines(const ls_entry* entries, size_t count, int color,
+                       const ls_options* options) {
     for (size_t index = 0; index < count; ++index) {
         if (put_name(entries[index].name, entries[index].mode, entries[index].has_mode,
-                     color) < 0 ||
+                     color, options) < 0 ||
             cu_puts("\n") < 0)
             return 1;
     }
@@ -296,7 +403,7 @@ static int print_lines(const ls_entry* entries, size_t count, int color) {
 }
 
 static int print_columns(const ls_entry* entries, size_t count, size_t terminal_width,
-                         int color) {
+                         int color, const ls_options* options) {
     size_t longest = 0;
 
     for (size_t index = 0; index < count; ++index) {
@@ -309,7 +416,7 @@ static int print_columns(const ls_entry* entries, size_t count, size_t terminal_
         column_count = count;
 
     if (column_count <= 1)
-        return print_lines(entries, count, color);
+        return print_lines(entries, count, color, options);
 
     size_t* widths        = malloc(count * sizeof(size_t));
     size_t* column_widths = malloc(column_count * sizeof(size_t));
@@ -340,7 +447,7 @@ static int print_columns(const ls_entry* entries, size_t count, size_t terminal_
                 break;
 
             if (put_name(entries[index].name, entries[index].mode,
-                         entries[index].has_mode, color) < 0) {
+                         entries[index].has_mode, color, options) < 0) {
                 status = 1;
 
                 break;
@@ -405,7 +512,7 @@ static int list_directory(const char* path, int headers, const ls_options* optio
                 }
 
                 int entry_status =
-                    print_detailed(child, entries[index].name, options->color);
+                    print_detailed(child, entries[index].name, options->color, options);
 
                 free(child);
 
@@ -417,10 +524,35 @@ static int list_directory(const char* path, int headers, const ls_options* optio
             }
         }
         else if (options->columns) {
-            status = print_columns(entries, count, options->width, options->color);
+            status =
+                print_columns(entries, count, options->width, options->color, options);
         }
         else {
-            status = print_lines(entries, count, options->color);
+            status = print_lines(entries, count, options->color, options);
+        }
+
+        if (status == 0 && options->recursive && !options->directory_only) {
+            for (size_t index = 0; index < count; ++index) {
+                if (!S_ISDIR(entries[index].mode) || is_dot_entry(entries[index].name))
+                    continue;
+
+                char* child = join_path(path, entries[index].name);
+                if (child == 0) {
+                    status = cu_error("ls", "out of memory");
+
+                    break;
+                }
+
+                if (cu_puts("\n") < 0)
+                    status = 1;
+                else
+                    status = list_directory(child, 1, options);
+
+                free(child);
+
+                if (status != 0)
+                    break;
+            }
         }
     }
 
@@ -450,21 +582,20 @@ static int list_one(const char* path, int headers, const ls_options* options) {
 
     int have_info = lstat(path, &single) == 0;
 
-    if (!options->detailed && have_info && S_ISLNK(single.st_mode)) {
+    if (!options->directory_only && !options->detailed && have_info &&
+        S_ISLNK(single.st_mode)) {
         struct stat target;
 
         if (stat(path, &target) == 0 && S_ISDIR(target.st_mode))
             return list_directory(path, headers, options);
     }
 
-    if (have_info && !S_ISDIR(single.st_mode)) {
-        const char* slash = strrchr(path, '/');
-        const char* name  = slash ? slash + 1 : path;
-
+    if (have_info && (options->directory_only || !S_ISDIR(single.st_mode))) {
         if (options->detailed)
-            return print_detailed(path, name, options->color);
+            return print_detailed(path, path, options->color, options);
 
-        return put_name(name, single.st_mode, 1, options->color) < 0 || cu_puts("\n") < 0;
+        return put_name(path, single.st_mode, 1, options->color, options) < 0 ||
+               cu_puts("\n") < 0;
     }
 
     return list_directory(path, headers, options);
@@ -472,7 +603,7 @@ static int list_one(const char* path, int headers, const ls_options* options) {
 
 static int list_operands(const char* const* operands, size_t count,
                          const ls_options* options) {
-    int headers = count > 1;
+    int headers = count > 1 || options->recursive;
     int printed = 0;
     int status  = 0;
 
@@ -503,12 +634,21 @@ static int list_operands(const char* const* operands, size_t count,
 }
 
 static void options_init(ls_options* options) {
-    options->detailed   = 0;
-    options->color      = 0;
-    options->columns    = 0;
-    options->all        = 0;
-    options->almost_all = 0;
-    options->width      = 0;
+    options->detailed       = 0;
+    options->color          = 0;
+    options->columns        = 0;
+    options->all            = 0;
+    options->almost_all     = 0;
+    options->width          = 0;
+    options->reverse        = 0;
+    options->sort_time      = 0;
+    options->sort_size      = 0;
+    options->recursive      = 0;
+    options->directory_only = 0;
+    options->human          = 0;
+    options->classify       = 0;
+    options->slash_only     = 0;
+    options->one_per_line   = 0;
 
     if (!isatty(CU_STDOUT))
         return;
@@ -531,6 +671,20 @@ static int parse_options(const char* value, ls_options* options) {
             options->almost_all = 1;
         else if (strcmp(value, "--long") == 0)
             options->detailed = 1;
+        else if (strcmp(value, "--reverse") == 0)
+            options->reverse = 1;
+        else if (strcmp(value, "--recursive") == 0)
+            options->recursive = 1;
+        else if (strcmp(value, "--directory") == 0)
+            options->directory_only = 1;
+        else if (strcmp(value, "--human-readable") == 0)
+            options->human = 1;
+        else if (strcmp(value, "--classify") == 0)
+            options->classify = 1;
+        else if (strcmp(value, "--sort=time") == 0)
+            options->sort_time = 1;
+        else if (strcmp(value, "--sort=size") == 0)
+            options->sort_size = 1;
         else
             return -1;
 
@@ -538,14 +692,62 @@ static int parse_options(const char* value, ls_options* options) {
     }
 
     for (const char* option = value + 1; *option != '\0'; ++option) {
-        if (*option == 'a')
+        switch (*option) {
+        case 'a':
             options->all = 1;
-        else if (*option == 'A')
+
+            break;
+        case 'A':
             options->almost_all = 1;
-        else if (*option == 'l')
+
+            break;
+        case 'l':
             options->detailed = 1;
-        else
+
+            break;
+        case 'r':
+            options->reverse = 1;
+
+            break;
+        case 't':
+            options->sort_time = 1;
+
+            break;
+        case 'S':
+            options->sort_size = 1;
+
+            break;
+        case 'R':
+            options->recursive = 1;
+
+            break;
+        case 'd':
+            options->directory_only = 1;
+
+            break;
+        case 'h':
+            options->human = 1;
+
+            break;
+        case 'F':
+            options->classify = 1;
+
+            break;
+        case 'p':
+            options->slash_only = 1;
+
+            break;
+        case '1':
+            options->one_per_line = 1;
+
+            break;
+        case 'C':
+            options->columns = 1;
+
+            break;
+        default:
             return -1;
+        }
     }
 
     return 0;
@@ -576,11 +778,26 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        if (cu_is_help(path)) {
+        if (cu_arg_is(path, 0, "--help")) {
             free(operands);
 
-            return cu_help("ls", "[OPTION]... [FILE]...",
-                           "List directory contents.  -a, -A, and -l are supported.");
+            return cu_help_options(
+                "ls", "[OPTION]... [FILE]...", "List information about the FILEs.",
+                (const cu_option[]){
+                    {'a', "all", NULL, "do not ignore entries starting with ."},
+                    {'A', "almost-all", NULL, "do not list implied . and .."},
+                    {'l', "long", NULL, "use a long listing format"},
+                    {'r', "reverse", NULL, "reverse order while sorting"},
+                    {'t', "sort", "time", "sort by modification time, newest first"},
+                    {'S', NULL, NULL, "sort by file size, largest first"},
+                    {'R', "recursive", NULL, "list subdirectories recursively"},
+                    {'d', "directory", NULL,
+                     "list directories themselves, not their contents"},
+                    {'h', "human-readable", NULL, "with -l, print sizes like 1K 234M 2G"},
+                    {'F', "classify", NULL, "append indicator (/=>@|) to entries"},
+                    {'1', NULL, NULL, "list one file per line"},
+                    {'C', NULL, NULL, "list entries by columns"}},
+                12);
         }
 
         if (cu_is_version(path)) {
@@ -595,6 +812,14 @@ int main(int argc, char** argv) {
             return cu_error("ls", "unknown option");
         }
     }
+
+    if (options.one_per_line)
+        options.columns = 0;
+
+    if (options.columns && options.width == 0)
+        options.width = 80;
+
+    sort_options = &options;
 
     int status = operand_count == 0 ? list_one(".", 0, &options)
                                     : list_operands(operands, operand_count, &options);
