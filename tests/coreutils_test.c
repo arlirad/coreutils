@@ -2391,6 +2391,10 @@ int main(void) {
     char* bracket_dir[]      = {"[", "-d", "/tmp", "]", NULL};
     char* seq_simple[]       = {"seq", "3", NULL};
     char* seq_step[]         = {"seq", "1", "2", "5", NULL};
+    char* tr_translate[]     = {"tr", "a-z", "A-Z", NULL};
+    char* tr_delete[]        = {"tr", "-d", "0-9", NULL};
+    char* tr_squeeze[]       = {"tr", "-s", " ", NULL};
+    char* xargs_default[]    = {"xargs", NULL};
     char* whoami[]           = {"whoami", NULL};
     char* login[]            = {"login", NULL};
 
@@ -2886,6 +2890,10 @@ int main(void) {
         check("[ dir", bracket_dir, NULL, 0, NULL, 0) ||
         check("seq", seq_simple, NULL, 0, "1\n2\n3\n", 1) ||
         check("seq step", seq_step, NULL, 0, "1\n3\n5\n", 1) ||
+        check("tr", tr_translate, "abc\n", 0, "ABC\n", 1) ||
+        check("tr -d", tr_delete, "a1b2\n", 0, "ab\n", 1) ||
+        check("tr -s", tr_squeeze, "a  b\n", 0, "a b\n", 1) ||
+        check("xargs", xargs_default, "a b\n", 0, "a b\n", 1) ||
         !file_equals("/tmp/coreutils_tee", "tee input\n") || 0)
         return 1;
 
