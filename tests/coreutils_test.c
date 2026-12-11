@@ -2138,30 +2138,35 @@ int main(void) {
     if (fork_cow_checks() != 0)
         return 1;
 
-    char* cat_stdin[]           = {"cat", NULL};
-    char* cat_stdin_dash[]      = {"cat", "-", NULL};
-    char* cat_file_stdin[]      = {"cat", "/tmp/coreutils_a", "-", NULL};
-    char* cat_files[]           = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
-    char* cat_missing[]         = {"cat", "/tmp/coreutils_missing", NULL};
-    char* cat_dash_file[]       = {"cat", "--", "-file", NULL};
-    char* cat_dash_dash[]       = {"cat", "--", "--", NULL};
-    char* cat_dash_help[]       = {"cat", "--", "--help", NULL};
-    char* cat_dash_stdin[]      = {"cat", "--", "-", NULL};
-    char* cat_dash_mix[]        = {"cat", "-", "--", "-", NULL};
-    char* cat_dash_literal[]    = {"cat", "./-", NULL};
-    char* cat_dash_only[]       = {"cat", "--", NULL};
-    char* cat_dash_missing[]    = {"cat", "--", "-missing", "--", NULL};
-    char* cat_number[]          = {"cat", "-n", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_number_blank[]    = {"cat", "-b", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_squeeze[]         = {"cat", "-s", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_squeeze_number[]  = {"cat", "-ns", "/tmp/coreutils_cat_blanks", NULL};
-    char* cat_ends[]            = {"cat", "-E", "/tmp/coreutils_b", NULL};
-    char* cat_show_all[]        = {"cat", "-A", "/tmp/coreutils_cat_controls", NULL};
-    char* cat_tabs[]            = {"cat", "-T", "/tmp/coreutils_cat_controls", NULL};
-    char* cat_nonprinting[]     = {"cat", "-v", "/tmp/coreutils_cat_controls", NULL};
-    char* cat_number_files[]    = {"cat", "-n", "/tmp/coreutils_a", "/tmp/coreutils_b",
-                                   NULL};
-    char* head_lines[]          = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
+    char* cat_stdin[]          = {"cat", NULL};
+    char* cat_stdin_dash[]     = {"cat", "-", NULL};
+    char* cat_file_stdin[]     = {"cat", "/tmp/coreutils_a", "-", NULL};
+    char* cat_files[]          = {"cat", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
+    char* cat_missing[]        = {"cat", "/tmp/coreutils_missing", NULL};
+    char* cat_dash_file[]      = {"cat", "--", "-file", NULL};
+    char* cat_dash_dash[]      = {"cat", "--", "--", NULL};
+    char* cat_dash_help[]      = {"cat", "--", "--help", NULL};
+    char* cat_dash_stdin[]     = {"cat", "--", "-", NULL};
+    char* cat_dash_mix[]       = {"cat", "-", "--", "-", NULL};
+    char* cat_dash_literal[]   = {"cat", "./-", NULL};
+    char* cat_dash_only[]      = {"cat", "--", NULL};
+    char* cat_dash_missing[]   = {"cat", "--", "-missing", "--", NULL};
+    char* cat_number[]         = {"cat", "-n", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_number_blank[]   = {"cat", "-b", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_squeeze[]        = {"cat", "-s", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_squeeze_number[] = {"cat", "-ns", "/tmp/coreutils_cat_blanks", NULL};
+    char* cat_ends[]           = {"cat", "-E", "/tmp/coreutils_b", NULL};
+    char* cat_show_all[]       = {"cat", "-A", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_tabs[]           = {"cat", "-T", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_nonprinting[]    = {"cat", "-v", "/tmp/coreutils_cat_controls", NULL};
+    char* cat_number_files[]   = {"cat", "-n", "/tmp/coreutils_a", "/tmp/coreutils_b",
+                                  NULL};
+    char* head_lines[]         = {"head", "-n", "2", "/tmp/coreutils_lines", NULL};
+    char* tail_lines[]         = {"tail", "-n", "1", "/tmp/coreutils_lines", NULL};
+    char* tail_from[]          = {"tail", "-n", "+2", "/tmp/coreutils_lines", NULL};
+    char* tail_bytes[]         = {"tail", "-c", "5", "/tmp/coreutils_lines", NULL};
+    char* tail_files[]         = {
+        "tail", "-q", "-n", "1", "/tmp/coreutils_a", "/tmp/coreutils_lines", NULL};
     char* head_bytes[]          = {"head", "-c", "4", "/tmp/coreutils_lines", NULL};
     char* head_elide_lines[]    = {"head", "-n", "-1", "/tmp/coreutils_lines", NULL};
     char* head_elide_bytes[]    = {"head", "-c", "-2", "/tmp/coreutils_lines", NULL};
@@ -2540,6 +2545,10 @@ int main(void) {
               "     1\talpha\n     2\tbeta\n     3\tgamma\n", 1) ||
         check("cat missing", cat_missing, NULL, 1, NULL, 0) ||
         check("head -n", head_lines, NULL, 0, "one\ntwo\n", 1) ||
+        check("tail -n", tail_lines, NULL, 0, "three\n", 1) ||
+        check("tail -n +2", tail_from, NULL, 0, "two\nthree\n", 1) ||
+        check("tail -c", tail_bytes, NULL, 0, "hree\n", 1) ||
+        check("tail -q files", tail_files, NULL, 0, "alpha\nthree\n", 1) ||
         check("head -c", head_bytes, NULL, 0, "one\n", 1) ||
         check("head -n negative", head_elide_lines, NULL, 0, "one\ntwo\n", 1) ||
         check("head -c negative", head_elide_bytes, NULL, 0, "one\ntwo\nthre", 1) ||

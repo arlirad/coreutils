@@ -8,7 +8,7 @@ Currently built:
 
 `basename` `cat` `chmod` `clear` `cp` `cut` `dirname` `echo` `env` `false`
 `find` `grep` `head` `id` `ln` `login` `ls` `mkdir` `mv` `poweroff` `ps` `pwd`
-`readlink` `reboot` `rm` `sort` `tee` `touch` `true` `uname` `whoami` `wc`
+`readlink` `reboot` `rm` `sort` `tail` `tee` `touch` `true` `uname` `whoami` `wc`
 
 Build them with:
 
