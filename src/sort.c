@@ -1398,7 +1398,7 @@ int main(int argc, char** argv) {
         case 1001:
             return print_help();
         case 1002:
-            return cu_version("sort");
+            return cu_tool_version("sort");
         default:
             return usage();
         }

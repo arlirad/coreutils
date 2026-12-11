@@ -422,7 +422,7 @@ int main(int argc, char** argv) {
                 "  -h, --help            display this help and exit\n"
                 "      --version         output version information and exit");
         case 'V':
-            return cu_version("head");
+            return cu_tool_version("head");
         default:
             return usage();
         }

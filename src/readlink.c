@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
         return cu_help("readlink", "LINK", "Print a symbolic link target.");
 
     if (argc == 2 && cu_is_version(argv[1]))
-        return cu_version("readlink");
+        return cu_tool_version("readlink");
 
     if (argc != 2)
         return cu_usage("readlink", "LINK");

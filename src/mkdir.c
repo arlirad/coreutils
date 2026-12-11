@@ -237,7 +237,7 @@ int main(int argc, char** argv) {
         case 'h':
             return print_help();
         case 'V':
-            return cu_version("mkdir");
+            return cu_tool_version("mkdir");
         default:
             return usage();
         }

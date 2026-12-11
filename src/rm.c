@@ -457,7 +457,7 @@ int main(int argc, char** argv) {
         case 'h':
             return help();
         case 'V':
-            return cu_version("rm");
+            return cu_tool_version("rm");
         case 1000:
             if (optarg == NULL || strcmp(optarg, "always") == 0)
                 interactive = 1;

@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
                            "and \\1-\\9.");
 
         if (cu_is_version(value))
-            return cu_version("grep");
+            return cu_tool_version("grep");
 
         if (args.options && value[0] == '-') {
             if (parse_options(value, &options) != 0)

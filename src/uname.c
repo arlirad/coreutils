@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
             return cu_help("uname", "[OPTION]...", "Print system information.");
 
         if (cu_is_version(option))
-            return cu_version("uname");
+            return cu_tool_version("uname");
 
         if (cu_arg_is(option, "-a", "--all")) {
             selected = ALL_FIELDS;

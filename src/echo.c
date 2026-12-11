@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
                            "  \\xHH   byte with hexadecimal value HH (1 to 2 digits)");
 
         if (strcmp(argv[1], "--version") == 0)
-            return cu_version("echo");
+            return cu_tool_version("echo");
     }
 
     --argc;

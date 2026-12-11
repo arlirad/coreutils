@@ -5,7 +5,7 @@ int main(int argc, char** argv) {
         return cu_help("clear", "", "Clear the terminal screen.");
 
     if (argc == 2 && cu_is_version(argv[1]))
-        return cu_version("clear");
+        return cu_tool_version("clear");
 
     if (argc > 1)
         return cu_usage("clear", "");

@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
                            "Copy standard input to standard output and FILEs.");
 
         if (cu_is_version(value))
-            return cu_version("tee");
+            return cu_tool_version("tee");
 
         if (args.options && __builtin_strcmp(value, "-a") == 0) {
             append = 1;

@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
                        "  -s, --sorted  sort entries by the whole NAME=VALUE bytes");
 
     if (argc == 2 && cu_is_version(argv[1]))
-        return cu_version("env");
+        return cu_tool_version("env");
 
     int sorted        = 0;
     int first_command = 1;

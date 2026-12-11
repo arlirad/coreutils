@@ -414,7 +414,7 @@ int main(int argc, char** argv) {
         case 1001:
             return print_help();
         case 1002:
-            return cu_version("touch");
+            return cu_tool_version("touch");
         default:
             return cu_usage("touch", "[-acm] FILE...");
         }
