@@ -1,13 +1,15 @@
 #include "common.h"
 
 #include <fcntl.h>
+#include <signal.h>
 
 int main(int argc, char** argv) {
     cu_args args;
 
     cu_args_init(&args, argc, argv);
 
-    int append = 0;
+    int append            = 0;
+    int ignore_interrupts = 0;
 
     const char* value;
 
@@ -15,25 +17,55 @@ int main(int argc, char** argv) {
 
     while ((value = cu_args_next(&args)) != 0) {
         if (cu_is_help(value))
-            return cu_help("tee", "[-a] [FILE]...",
-                           "Copy standard input to standard output and FILEs.");
+            return cu_help("tee", "[-ai] [FILE]...",
+                           "Copy standard input to standard output and FILEs.\n"
+                           "  -a, --append            append to the given FILEs\n"
+                           "  -i, --ignore-interrupts ignore interrupt signals");
 
         if (cu_is_version(value))
             return cu_tool_version("tee");
 
-        if (args.options && __builtin_strcmp(value, "-a") == 0) {
-            append = 1;
+        if (args.options && value[0] == '-' && value[1] != '\0') {
+            if (value[1] == '-') {
+                if (cu_arg_is(value, 0, "--append")) {
+                    append = 1;
 
-            continue;
-        }
+                    continue;
+                }
 
-        if (args.options && value[0] == '-')
+                if (cu_arg_is(value, 0, "--ignore-interrupts")) {
+                    ignore_interrupts = 1;
+
+                    continue;
+                }
+
+                return cu_error("tee", "unknown option");
+            }
+
+            int known = 1;
+
+            for (const char* option = value + 1; *option != '\0'; ++option) {
+                if (*option == 'a')
+                    append = 1;
+                else if (*option == 'i')
+                    ignore_interrupts = 1;
+                else
+                    known = 0;
+            }
+
+            if (known)
+                continue;
+
             return cu_error("tee", "unknown option");
+        }
 
         first_file = args.index - 1;
 
         break;
     }
+
+    if (ignore_interrupts)
+        (void) signal(SIGINT, SIG_IGN);
 
     if (argc - first_file > 32)
         return cu_error("tee", "too many output files");

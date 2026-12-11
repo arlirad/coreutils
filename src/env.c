@@ -26,6 +26,31 @@ static int compare_entries(const void* lhs, const void* rhs) {
     return strcmp(*left, *right);
 }
 
+static int clear_environment(void) {
+    char name[256];
+
+    while (environ != 0 && environ[0] != 0) {
+        const char* equals = strchr(environ[0], '=');
+
+        size_t length = equals != 0 ? (size_t) (equals - environ[0]) : strlen(environ[0]);
+
+        if (length + 1 > sizeof name) {
+            errno = ENAMETOOLONG;
+
+            return -1;
+        }
+
+        memcpy(name, environ[0], length);
+
+        name[length] = '\0';
+
+        if (unsetenv(name) != 0)
+            return -1;
+    }
+
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc == 2 && cu_is_help(argv[1]))
         return cu_help("env", "[--sorted] [NAME=VALUE]... [COMMAND [ARG]...]",
@@ -37,12 +62,92 @@ int main(int argc, char** argv) {
         return cu_tool_version("env");
 
     int sorted        = 0;
+    int null_output   = 0;
     int first_command = 1;
 
     while (first_command < argc) {
-        if (strcmp(argv[first_command], "-s") == 0 ||
-            strcmp(argv[first_command], "--sorted") == 0) {
+        const char* option = argv[first_command];
+
+        if (strcmp(option, "-s") == 0 || strcmp(option, "--sorted") == 0) {
             sorted = 1;
+
+            ++first_command;
+
+            continue;
+        }
+
+        if (strcmp(option, "-i") == 0 || strcmp(option, "--ignore-environment") == 0 ||
+            strcmp(option, "-") == 0) {
+            if (clear_environment() != 0)
+                return env_failure("cannot clear environment");
+
+            ++first_command;
+
+            continue;
+        }
+
+        if (strcmp(option, "-0") == 0 || strcmp(option, "--null") == 0) {
+            null_output = 1;
+
+            ++first_command;
+
+            continue;
+        }
+
+        if (strcmp(option, "-u") == 0 || strcmp(option, "--unset") == 0) {
+            if (first_command + 1 >= argc)
+                return env_usage();
+
+            if (unsetenv(argv[first_command + 1]) != 0)
+                return env_failure("cannot unset environment");
+
+            first_command += 2;
+
+            continue;
+        }
+
+        if (strncmp(option, "-u", 2) == 0 && option[2] != '\0') {
+            if (unsetenv(option + 2) != 0)
+                return env_failure("cannot unset environment");
+
+            ++first_command;
+
+            continue;
+        }
+
+        if (strncmp(option, "--unset=", 8) == 0) {
+            if (unsetenv(option + 8) != 0)
+                return env_failure("cannot unset environment");
+
+            ++first_command;
+
+            continue;
+        }
+
+        if (strcmp(option, "-C") == 0 || strcmp(option, "--chdir") == 0) {
+            if (first_command + 1 >= argc)
+                return env_usage();
+
+            if (chdir(argv[first_command + 1]) != 0)
+                return env_failure(strerror(errno));
+
+            first_command += 2;
+
+            continue;
+        }
+
+        if (strncmp(option, "-C", 2) == 0 && option[2] != '\0') {
+            if (chdir(option + 2) != 0)
+                return env_failure(strerror(errno));
+
+            ++first_command;
+
+            continue;
+        }
+
+        if (strncmp(option, "--chdir=", 8) == 0) {
+            if (chdir(option + 8) != 0)
+                return env_failure(strerror(errno));
 
             ++first_command;
 
@@ -97,9 +202,12 @@ int main(int argc, char** argv) {
         if (environ == 0)
             return 0;
 
+        const char terminator = null_output ? '\0' : '\n';
+
         if (!sorted) {
             for (char** item = environ; *item != 0; ++item) {
-                if (cu_puts(*item) < 0 || cu_puts("\n") < 0)
+                if (cu_puts(*item) < 0 || cu_puts_fd(CU_STDOUT, "") < 0 ||
+                    cu_write_all(CU_STDOUT, &terminator, 1) < 0)
                     return 1;
             }
 
@@ -126,7 +234,7 @@ int main(int argc, char** argv) {
         qsort(entries, count, sizeof *entries, compare_entries);
 
         for (size_t i = 0; i < count; ++i) {
-            if (cu_puts(entries[i]) < 0 || cu_puts("\n") < 0) {
+            if (cu_puts(entries[i]) < 0 || cu_write_all(CU_STDOUT, &terminator, 1) < 0) {
                 free(entries);
 
                 return 1;
