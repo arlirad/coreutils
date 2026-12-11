@@ -2293,8 +2293,17 @@ int main(void) {
     char* ls_plain_env[]         = {"PATH=/bin", NULL};
     char* ls_no_color_env[]      = {"PATH=/bin", "NO_COLOR=1", NULL};
     char* grep_match[]           = {"grep", "beta", NULL};
-    char* grep_numbered[]        = {"grep", "-n", "beta", NULL};
-    char* grep_numbered_files[]  = {
+    char* grep_count[]           = {"grep", "-c", "beta", NULL};
+    char* grep_files_with[]      = {"grep", "-l", "beta", "/tmp/coreutils_b", NULL};
+    char* grep_files_without[]   = {"grep", "-L", "beta", "/tmp/coreutils_b", NULL};
+    char* grep_fixed[]           = {"grep", "-F", "a.c", NULL};
+    char* grep_multiple[] = {"grep", "-e", "one", "-e", "two", "/tmp/coreutils_lines",
+                             NULL};
+    char* grep_limited[]  = {"grep", "-m", "1", "-c", "e", NULL};
+    char* grep_quiet[]    = {"grep", "-q", "beta", NULL};
+    char* grep_silent[]   = {"grep", "-s", "pattern", "/tmp/coreutils_missing", NULL};
+    char* grep_numbered[] = {"grep", "-n", "beta", NULL};
+    char* grep_numbered_files[] = {
         "grep", "-n", "e", "/tmp/coreutils_b", "/tmp/coreutils_lines", NULL};
     char* grep_numbered_one[] = {"grep", "-n", "two", "/tmp/coreutils_lines", NULL};
     char* grep_forced_names[] = {"grep", "-Hn", "two", "/tmp/coreutils_lines", NULL};
@@ -2735,6 +2744,14 @@ int main(void) {
         check("dirname trailing", dirname_trailing, NULL, 0, "/usr/local\n", 1) ||
         check("dirname root", dirname_root, NULL, 0, "/\n", 1) ||
         check("grep match", grep_match, "alpha\nbeta\ngamma\n", 0, NULL, 0) ||
+        check("grep -c", grep_count, "alpha\nbeta\nbeta\n", 0, "2\n", 1) ||
+        check("grep -l", grep_files_with, NULL, 0, "/tmp/coreutils_b\n", 1) ||
+        check("grep -L", grep_files_without, NULL, 0, NULL, 0) ||
+        check("grep -F", grep_fixed, "abc\na.c\n", 0, "a.c\n", 1) ||
+        check("grep -e", grep_multiple, NULL, 0, "one\ntwo\n", 1) ||
+        check("grep -m -c", grep_limited, "one\ntwo\nthree\n", 0, "1\n", 1) ||
+        check("grep -q", grep_quiet, "alpha\nbeta\n", 0, NULL, 0) ||
+        check("grep -s", grep_silent, NULL, 2, NULL, 0) ||
         check("grep -n", grep_numbered, "alpha\nbeta\n", 0, "2:beta\n", 1) ||
         check("grep -n files", grep_numbered_files, NULL, 0,
               "/tmp/coreutils_b:1:beta\n/tmp/coreutils_lines:1:one\n"
@@ -2771,10 +2788,24 @@ int main(void) {
         check("grep invalid regex", grep_invalid, NULL, 2, NULL, 0) ||
         check("grep -i dot", grep_insensitive_dot, "abc\n", 0, "abc\n", 1) ||
         check("grep help", grep_help, NULL, 0,
-              "Usage: grep [-h] [-H] [-i] [-n] [-v] PATTERN [FILE]...\n\n"
-              "Print lines matching the POSIX basic regular expression PATTERN; - means "
-              "standard input.\n"
-              "Supported: ^ $ . * [ ] \\ \\( \\) \\{m,n\\} and \\1-\\9.\n",
+              "Usage: grep [OPTION]... PATTERNS [FILE]...\n\nSearch for PATTERNS in "
+              "each FILE; - means standard input.\nPatterns are POSIX basic regular "
+              "expressions unless -F is given.\n\n  -c, --count                print "
+              "only a count of selected lines per FILE\n  -e, --regexp=PATTERNS      "
+              "use PATTERNS for matching\n  -f, --file=FILE            take PATTERNS "
+              "from FILE\n  -F, --fixed-strings        PATTERNS are strings\n  -h, "
+              "--no-filename          suppress the file name prefix on output\n  -H, "
+              "--with-filename        print the file name for each match\n  -i, "
+              "--ignore-case          ignore case distinctions\n  -l, "
+              "--files-with-matches   print only names of FILEs with matches\n  -L, "
+              "--files-without-match  print only names of FILEs with no match\n  -m, "
+              "--max-count=NUM        stop after NUM selected lines\n  -n, "
+              "--line-number          print line number with output lines\n  -q, "
+              "--quiet                suppress all normal output\n  -s, "
+              "--no-messages          suppress error messages\n  -v, --invert-match  "
+              "       select non-matching lines\n  -h, --help                 "
+              "display this help and exit\n      --version              output "
+              "version information and exit\n",
               1) ||
         check("sort stdin", sort_stdin, "zulu\nalpha\n", 0, NULL, 0) ||
         check("cut fields", cut_fields, "one:two:three\n", 0, NULL, 0) ||
