@@ -1244,6 +1244,11 @@ static int find_symlink_checks(void) {
     char* find_tree[]     = {"find", "/tmp/coreutils_find", NULL};
     char* find_follow[]   = {"find", "-L", "/tmp/coreutils_find", NULL};
     char* find_top_link[] = {"find", "-H", "/tmp/coreutils_find/tree/link", NULL};
+    char* find_name[]     = {"find", "/tmp/coreutils_find", "-name", "file", NULL};
+    char* find_type[]     = {"find", "/tmp/coreutils_find", "-type", "d", NULL};
+    char* find_maxdepth[] = {"find", "/tmp/coreutils_find", "-maxdepth", "0", NULL};
+    char* find_or[]       = {
+        "find", "/tmp/coreutils_find/tree", "-name", "link", "-o", "-name", "file", NULL};
 
     (void) unlink("/tmp/coreutils_find/tree/self");
     (void) unlink("/tmp/coreutils_find/tree/link");
@@ -1274,7 +1279,16 @@ static int find_symlink_checks(void) {
         check("find -L follows and breaks cycles", find_follow, NULL, 1,
               "/tmp/coreutils_find/tree/link/file\n", 0) != 0 ||
         check("find -H follows command-line symlink", find_top_link, NULL, 0,
-              "/tmp/coreutils_find/tree/link/file\n", 0) != 0)
+              "/tmp/coreutils_find/tree/link/file\n", 0) != 0 ||
+        check("find -name", find_name, NULL, 0,
+              "/tmp/coreutils_find/real/file\n/tmp/coreutils_find/tree/file\n", 1) != 0 ||
+        check("find -type d", find_type, NULL, 0,
+              "/tmp/coreutils_find\n/tmp/coreutils_find/real\n"
+              "/tmp/coreutils_find/tree\n",
+              1) != 0 ||
+        check("find -maxdepth", find_maxdepth, NULL, 0, "/tmp/coreutils_find\n", 1) !=
+            0 ||
+        check("find -o", find_or, NULL, 0, "/tmp/coreutils_find/tree/file\n", 0) != 0)
         status = 1;
 
     (void) unlink("/tmp/coreutils_find/tree/self");
