@@ -416,7 +416,7 @@ int main(int argc, char** argv) {
         case 1002:
             return cu_tool_version("touch");
         default:
-            return cu_usage("touch", "[-acm] FILE...");
+            return cu_usage("touch", "[OPTION]... FILE...");
         }
     }
 
@@ -443,7 +443,7 @@ int main(int argc, char** argv) {
         modify_time = (touch_time){TIME_OMIT, {0, 0}};
 
     if (optind == argc)
-        return cu_usage("touch", "[-acm] FILE...");
+        return cu_missing_file_operand("touch");
 
     int status = 0;
 

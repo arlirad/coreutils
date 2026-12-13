@@ -252,5 +252,5 @@ int main(int argc, char** argv) {
         status |= parents ? make_parents(argv[index]) : make_one(argv[index]);
     }
 
-    return operands == 0 ? usage() : status;
+    return operands == 0 ? cu_missing_operand("mkdir") : status;
 }

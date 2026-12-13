@@ -484,8 +484,8 @@ int main(int argc, char** argv) {
 
     int operands = argc - optind;
 
-    if (operands == 0 && !force)
-        return usage();
+    if (operands == 0)
+        return force ? 0 : cu_missing_operand("rm");
 
     if (interactive == 2 && (operands > 3 || recursive)) {
         if (!confirm("remove %d argument%s", operands, operands == 1 ? "" : "s"))
