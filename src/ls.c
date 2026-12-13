@@ -665,6 +665,25 @@ static void options_init(ls_options* options) {
 
 static int parse_options(const char* value, ls_options* options) {
     if (value[1] == '-') {
+        if (strncmp(value, "--color", 7) == 0 && (value[7] == '\0' || value[7] == '=')) {
+            const char* when = value[7] == '=' ? value + 8 : "always";
+
+            if (strcmp(when, "always") == 0 || strcmp(when, "yes") == 0 ||
+                strcmp(when, "force") == 0)
+                options->color = 1;
+            else if (strcmp(when, "never") == 0 || strcmp(when, "no") == 0 ||
+                     strcmp(when, "none") == 0)
+                options->color = 0;
+            else if (strcmp(when, "auto") == 0 || strcmp(when, "tty") == 0 ||
+                     strcmp(when, "if-tty") == 0)
+                options->color =
+                    isatty(CU_STDOUT) && cu_ls_color_enabled(1, getenv("NO_COLOR") != 0);
+            else
+                return -1;
+
+            return 0;
+        }
+
         if (strcmp(value, "--all") == 0)
             options->all = 1;
         else if (strcmp(value, "--almost-all") == 0)

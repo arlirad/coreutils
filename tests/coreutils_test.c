@@ -2177,6 +2177,9 @@ int main(void) {
     char* wc_files[]            = {"wc", "/tmp/coreutils_a", "/tmp/coreutils_b", NULL};
     char* wc_bad[]              = {"wc", "--bad", NULL};
     char* ls_dir[]              = {"ls", "/bin", NULL};
+    char* ls_color_always[]     = {"ls", "--color=always", "/tmp/coreutils_ls_colorforce",
+                                   NULL};
+    char* ls_color_devices[]    = {"ls", "--color=always", "/dev", NULL};
     char* ls_bare[]             = {"ls", NULL};
     char* ls_reverse[]          = {"ls", "-r", "/tmp/coreutils_ls_col", NULL};
     char* ls_classify[]         = {"ls", "-F", "/tmp/coreutils_ls_classify", NULL};
@@ -2456,6 +2459,8 @@ int main(void) {
         put_file("/tmp/--", "dashdash file\n") != 0 ||
         put_file("/tmp/--help", "help file\n") != 0 ||
         put_file("/tmp/-", "dash name\n") != 0 ||
+        mkdir("/tmp/coreutils_ls_colorforce", 0777) != 0 ||
+        mkdir("/tmp/coreutils_ls_colorforce/sub", 0777) != 0 ||
         mkdir("/tmp/coreutils_ls_classify", 0777) != 0 ||
         mkdir("/tmp/coreutils_ls_classify/sub", 0777) != 0 ||
         put_file("/tmp/coreutils_ls_classify/file", "f\n") != 0 ||
@@ -2591,6 +2596,8 @@ int main(void) {
         check("wc --bytes", wc_bytes_long, NULL, 0, "6 /tmp/coreutils_a\n", 1) ||
         check("wc invalid", wc_bad, NULL, 1, NULL, 0) ||
         check("ls no arguments", ls_bare, NULL, 0, NULL, 0) ||
+        check("ls --color=always", ls_color_always, NULL, 0, "\033[34msub\033[0m\n", 1) ||
+        check("ls --color devices", ls_color_devices, NULL, 0, "\033[93m", 0) ||
         check("ls directory", ls_dir, NULL, 0, "cat\n", 0) ||
         check("ls multiple", ls_multi, NULL, 0, "/bin:\n", 0) ||
         check("ls two directories", ls_two_dirs, NULL, 0,
