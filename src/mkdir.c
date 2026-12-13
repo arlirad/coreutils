@@ -1,5 +1,6 @@
+#include <astia/utils/mode.h>
+
 #include "common.h"
-#include "mode.h"
 #include <sys/stat.h>
 
 #include <getopt.h>
