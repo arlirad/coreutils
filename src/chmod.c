@@ -1,6 +1,7 @@
+#include <astia/utils/mode.h>
+
 #include "common.h"
 #include "ls_mode.h"
-#include "mode.h"
 #include <sys/stat.h>
 
 #include <dirent.h>
