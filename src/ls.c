@@ -760,6 +760,9 @@ int main(int argc, char** argv) {
     cu_args_init(&args, argc, argv);
     options_init(&options);
 
+    /* The qsort comparator reads this, including on the no-operand path. */
+    sort_options = &options;
+
     const char* path;
 
     if (argc == 1)
@@ -818,8 +821,6 @@ int main(int argc, char** argv) {
 
     if (options.columns && options.width == 0)
         options.width = 80;
-
-    sort_options = &options;
 
     int status = operand_count == 0 ? list_one(".", 0, &options)
                                     : list_operands(operands, operand_count, &options);
