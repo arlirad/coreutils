@@ -273,7 +273,7 @@ static int print_help(void) {
 }
 
 static int usage(void) {
-    cu_usage("chmod", "[-R] MODE FILE...");
+    cu_usage("chmod", "[OPTION]... MODE[,MODE]... FILE...");
 
     return 1;
 }
@@ -425,10 +425,16 @@ int main(int argc, char** argv) {
         --file_count;
     }
 
-    if ((mode == NULL && reference == NULL) || file_count == 0) {
+    if (mode == NULL && reference == NULL) {
         free(files);
 
-        return usage();
+        return cu_missing_operand("chmod");
+    }
+
+    if (file_count == 0) {
+        free(files);
+
+        return cu_missing_operand("chmod");
     }
 
     for (int index = 0; index < file_count; ++index) {

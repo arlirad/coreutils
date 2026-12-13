@@ -527,7 +527,7 @@ int main(int argc, char** argv) {
     }
 
     if (operands == 0)
-        return usage();
+        return cu_missing_file_operand("ln");
 
     if (operands == 1) {
         char link_name[PATH_MAX];

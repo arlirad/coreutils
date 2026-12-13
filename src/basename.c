@@ -99,13 +99,13 @@ int main(int argc, char** argv) {
         case 'V':
             return cu_tool_version("basename");
         default:
-            return cu_usage("basename", "STRING [SUFFIX]");
+            return cu_usage("basename", "NAME [SUFFIX]");
         }
     }
 
     const int operands = argc - optind;
     if (operands == 0)
-        return cu_usage("basename", "STRING [SUFFIX]");
+        return cu_missing_operand("basename");
 
     const char terminator = zero ? '\0' : '\n';
 

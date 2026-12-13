@@ -482,7 +482,7 @@ static int cp_print_help(void) {
 }
 
 static int cp_usage(void) {
-    cu_usage("cp", "[-r] SOURCE DEST");
+    cu_usage("cp", "[OPTION]... SOURCE... DIRECTORY");
 
     return 1;
 }
@@ -738,8 +738,12 @@ int main(int argc, char** argv) {
         return status;
     }
 
-    if (operands < 2)
-        return cp_usage();
+    if (operands < 2) {
+        if (operands == 1)
+            return cu_missing_destination("cp", argv[optind]);
+
+        return cu_missing_file_operand("cp");
+    }
 
     if (no_target_directory) {
         if (operands != 2)

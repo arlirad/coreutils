@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
     }
 
     if (optind == argc)
-        return cu_usage("dirname", "NAME...");
+        return cu_missing_operand("dirname");
 
     const char terminator = zero ? '\0' : '\n';
     int        status     = 0;

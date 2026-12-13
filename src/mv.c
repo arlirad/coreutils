@@ -436,7 +436,7 @@ static int print_help(void) {
 }
 
 static int usage(void) {
-    cu_usage("mv", "SOURCE DEST");
+    cu_usage("mv", "[OPTION]... SOURCE... DIRECTORY");
 
     return 1;
 }
@@ -561,8 +561,12 @@ int main(int argc, char** argv) {
         return status;
     }
 
-    if (operands < 2)
-        return usage();
+    if (operands < 2) {
+        if (operands == 1)
+            return cu_missing_destination("mv", argv[optind]);
+
+        return cu_missing_file_operand("mv");
+    }
 
     if (no_target_directory) {
         if (operands != 2)
