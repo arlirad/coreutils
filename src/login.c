@@ -50,7 +50,7 @@ static int read_name(char* name, unsigned long size) {
  * bytes untouched: there is no echo to suppress there. */
 static int read_secret(char* answer, unsigned long size) {
     struct termios original;
-    int echo_hidden = 0;
+    int            echo_hidden = 0;
 
     if (isatty(0) && tcgetattr(0, &original) == 0) {
         struct termios hidden = original;
@@ -96,10 +96,9 @@ static int login_conversation(int count, const struct pam_message** messages,
 
             cu_puts_fd(CU_STDOUT, messages[index]->msg);
 
-            const int read_result =
-                messages[index]->msg_style == PAM_PROMPT_ECHO_OFF
-                    ? read_secret(answer, sizeof answer)
-                    : read_name(answer, sizeof answer);
+            const int read_result = messages[index]->msg_style == PAM_PROMPT_ECHO_OFF
+                                        ? read_secret(answer, sizeof answer)
+                                        : read_name(answer, sizeof answer);
 
             if (read_result != 0) {
                 for (int done = 0; done < index; ++done) {
