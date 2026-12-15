@@ -90,9 +90,13 @@ for source in "$root"/src/*.c; do
         compile_flags -c "$source" -o "$out/obj/$name.o"
         printf '%s\n' "$object_key" >"$out/obj/$name.o.key"
     fi
+    extra=
+    if [ "$name" = login ] && [ -f "$sysroot/lib/libpam.so" ]; then
+        extra=$sysroot/lib/libpam.so
+    fi
     link_key=$(
         {
-            sha256sum "$out/obj/$name.o" "$crt0" \
+            sha256sum "$out/obj/$name.o" "$crt0" $extra \
                 "$sysroot/lib/libastia_libc.a" "$sysroot/lib/libc.so" \
                 "$sysroot/lib/libastiautils.so" "$builtins"
             printf '%s\n' "$toolchain_revision"
@@ -104,7 +108,7 @@ for source in "$root"/src/*.c; do
         compile_flags $link_flags -nostdlib -Wl,-Bdynamic -Wl,-pie -Wl,-e,_start \
             -Wl,--allow-shlib-undefined \
             -Wl,--dynamic-linker=/lib/ld.astia.so -Wl,-rpath-link,"$sysroot/lib" \
-            -o "$out/bin/$name" "$crt0" "$out/obj/$name.o" \
+            -o "$out/bin/$name" "$crt0" "$out/obj/$name.o" $extra \
             "$sysroot/lib/libastiautils.so" "$sysroot/lib/libc.so" "$builtins"
         printf '%s\n' "$link_key" >"$out/.keys/$name"
     fi
