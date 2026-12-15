@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <termios.h>
+#include <unistd.h>
 
 static int read_name(char* name, unsigned long size) {
     if (size == 0)
@@ -44,6 +46,30 @@ static int read_name(char* name, unsigned long size) {
 }
 
 #if LOGIN_HAS_PAM
+/* Read a secret with terminal echo disabled.  A pipe or file keeps its
+ * bytes untouched: there is no echo to suppress there. */
+static int read_secret(char* answer, unsigned long size) {
+    struct termios original;
+
+    int echo_hidden = 0;
+
+    if (isatty(0) && tcgetattr(0, &original) == 0) {
+        struct termios hidden = original;
+
+        hidden.c_lflag &= ~(tcflag_t) ECHO;
+        echo_hidden = tcsetattr(0, TCSAFLUSH, &hidden) == 0;
+    }
+
+    int result = read_name(answer, size);
+
+    if (echo_hidden) {
+        tcsetattr(0, TCSAFLUSH, &original);
+        cu_puts_fd(CU_STDOUT, "\n");
+    }
+
+    return result;
+}
+
 static char* duplicate(const char* text) {
     const size_t length = strlen(text) + 1;
 
@@ -72,7 +98,10 @@ static int login_conversation(int count, const struct pam_message** messages,
 
             cu_puts_fd(CU_STDOUT, messages[index]->msg);
 
-            if (read_name(answer, sizeof answer) != 0) {
+            const int read_result = messages[index]->msg_style == PAM_PROMPT_ECHO_OFF
+                                        ? read_secret(answer, sizeof answer)
+                                        : read_name(answer, sizeof answer);
+            if (read_result != 0) {
                 for (int done = 0; done < index; ++done) {
                     free(reply[done].resp);
                 }
@@ -182,6 +211,9 @@ int main(int argc, char** argv) {
 
     if (!isatty(0))
         return cu_error("login", "controlling terminal required");
+
+    /* getty owns the tty: start the prompt on a clean screen. */
+    cu_puts_fd(CU_STDOUT, "\033[H\033[2J");
 
     cu_puts_fd(CU_STDOUT, "login: ");
 
