@@ -189,6 +189,7 @@ int main(int argc, char** argv) {
     if (account == NULL)
         return cu_error("login", "unknown local account");
 
+#if LOGIN_HAS_PAM
     struct pam_conv conversation = {login_conversation, NULL};
     pam_handle_t*   pamh         = NULL;
 
@@ -213,6 +214,12 @@ int main(int argc, char** argv) {
 
         return cu_error("login", "cannot open the session");
     }
+#else
+    /* Without the authd shim no password can be checked: only an explicitly
+     * passwordless account may log in. */
+    if (account->pw_passwd[0] != '\0')
+        return cu_error("login", "authentication is unavailable");
+#endif
 
     if (collect_groups(account->pw_name, account->pw_gid, groups, &group_count) != 0)
         return cu_error("login", "too many supplementary groups");
