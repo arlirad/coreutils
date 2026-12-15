@@ -2,12 +2,11 @@
 
 #include <grp.h>
 #include <pwd.h>
+#include <security/pam_appl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* There is no password backend yet. Only `x` (or an empty, explicitly
- * passwordless field) is supported; shadow, crypt, and PAM are not used. */
 static int read_name(char* name, unsigned long size) {
     if (size == 0)
         return -1;
@@ -37,6 +36,54 @@ static int read_name(char* name, unsigned long size) {
     name[length] = '\0';
 
     return length == 0 || strchr(name, ':') != NULL ? -1 : 0;
+}
+
+static char* duplicate(const char* text) {
+    const size_t length = strlen(text) + 1;
+    char*        copy   = malloc(length);
+
+    if (copy != NULL)
+        memcpy(copy, text, length);
+
+    return copy;
+}
+
+/* The PAM conversation stays in login: authd decides the result, this reads
+ * the answer from the terminal. */
+static int login_conversation(int count, const struct pam_message** messages,
+                              struct pam_response** responses, void* data) {
+    (void) data;
+
+    struct pam_response* reply = calloc((size_t) count, sizeof *reply);
+    if (reply == NULL)
+        return PAM_BUF_ERR;
+
+    for (int index = 0; index < count; ++index) {
+        if (messages[index]->msg_style == PAM_PROMPT_ECHO_OFF ||
+            messages[index]->msg_style == PAM_PROMPT_ECHO_ON) {
+            char answer[128];
+
+            cu_puts_fd(CU_STDOUT, messages[index]->msg);
+
+            if (read_name(answer, sizeof answer) != 0) {
+                for (int done = 0; done < index; ++done)
+                    free(reply[done].resp);
+                free(reply);
+
+                return PAM_CONV_ERR;
+            }
+
+            reply[index].resp = duplicate(answer);
+        }
+        else {
+            cu_puts_fd(CU_STDOUT, messages[index]->msg);
+            cu_puts_fd(CU_STDOUT, "\n");
+        }
+    }
+
+    *responses = reply;
+
+    return PAM_SUCCESS;
 }
 
 enum login_session_result {
@@ -132,10 +179,30 @@ int main(int argc, char** argv) {
     if (account == NULL)
         return cu_error("login", "unknown local account");
 
-    if (strcmp(account->pw_passwd, "x") != 0 && account->pw_passwd[0] != '\0')
-        return cu_error(
-            "login",
-            "password authentication is unsupported (use x or empty password field)");
+    struct pam_conv conversation = {login_conversation, NULL};
+    pam_handle_t*    pamh        = NULL;
+
+    int status = pam_start("login", account->pw_name, &conversation, &pamh);
+    if (status != PAM_SUCCESS)
+        return cu_error("login", "cannot start authentication");
+
+    status = pam_authenticate(pamh, 0);
+    if (status == PAM_SUCCESS)
+        status = pam_acct_mgmt(pamh, 0);
+
+    if (status != PAM_SUCCESS) {
+        const char* text = pam_strerror(pamh, status);
+
+        pam_end(pamh, status);
+
+        return cu_error("login", text);
+    }
+
+    if (pam_open_session(pamh, 0) != PAM_SUCCESS) {
+        pam_end(pamh, PAM_SESSION_ERR);
+
+        return cu_error("login", "cannot open the session");
+    }
 
     if (collect_groups(account->pw_name, account->pw_gid, groups, &group_count) != 0)
         return cu_error("login", "too many supplementary groups");
