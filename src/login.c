@@ -1,8 +1,8 @@
 #include "common.h"
+#include <security/pam_appl.h>
 
 #include <grp.h>
 #include <pwd.h>
-#include <security/pam_appl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,7 +40,8 @@ static int read_name(char* name, unsigned long size) {
 
 static char* duplicate(const char* text) {
     const size_t length = strlen(text) + 1;
-    char*        copy   = malloc(length);
+
+    char* copy = malloc(length);
 
     if (copy != NULL)
         memcpy(copy, text, length);
@@ -66,8 +67,10 @@ static int login_conversation(int count, const struct pam_message** messages,
             cu_puts_fd(CU_STDOUT, messages[index]->msg);
 
             if (read_name(answer, sizeof answer) != 0) {
-                for (int done = 0; done < index; ++done)
+                for (int done = 0; done < index; ++done) {
                     free(reply[done].resp);
+                }
+
                 free(reply);
 
                 return PAM_CONV_ERR;
@@ -180,7 +183,7 @@ int main(int argc, char** argv) {
         return cu_error("login", "unknown local account");
 
     struct pam_conv conversation = {login_conversation, NULL};
-    pam_handle_t*    pamh        = NULL;
+    pam_handle_t*   pamh         = NULL;
 
     int status = pam_start("login", account->pw_name, &conversation, &pamh);
     if (status != PAM_SUCCESS)
