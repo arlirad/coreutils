@@ -1,5 +1,10 @@
 #include "common.h"
+#if __has_include(<security/pam_appl.h>)
 #include <security/pam_appl.h>
+#define LOGIN_HAS_PAM 1
+#else
+#define LOGIN_HAS_PAM 0
+#endif
 
 #include <grp.h>
 #include <pwd.h>
@@ -38,6 +43,7 @@ static int read_name(char* name, unsigned long size) {
     return length == 0 || strchr(name, ':') != NULL ? -1 : 0;
 }
 
+#if LOGIN_HAS_PAM
 static char* duplicate(const char* text) {
     const size_t length = strlen(text) + 1;
 
@@ -88,6 +94,7 @@ static int login_conversation(int count, const struct pam_message** messages,
 
     return PAM_SUCCESS;
 }
+#endif
 
 enum login_session_result {
     LOGIN_SESSION_OK = 0,
