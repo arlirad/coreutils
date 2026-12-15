@@ -104,7 +104,10 @@ enum login_session_result {
 };
 
 static enum login_session_result establish_session(int terminal) {
-    if (setsid() != 0)
+    /* getty already runs the child as a session leader on its tty, so a
+     * second setsid() would fail with EPERM.  Only create the session when
+     * login was started outside one (e.g. from an existing shell). */
+    if (getsid(0) != getpid() && setsid() != 0)
         return LOGIN_SESSION_SETSID_FAILED;
 
     pid_t process_group = getpgrp();
