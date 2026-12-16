@@ -2735,6 +2735,59 @@ static int batch_b_checks(void) {
     return status;
 }
 
+static int install_realpath_checks(void) {
+    char* realpath_existing[] = {"realpath", "/tmp/coreutils_realpath/exist", NULL};
+    char* realpath_relative[] = {"realpath", "--relative-to=/tmp",
+                                 "/tmp/coreutils_realpath/exist", NULL};
+    char* realpath_missing[]  = {"realpath", "/tmp/coreutils_realpath/missing", NULL};
+    char* realpath_missing_child[] = {"realpath", "/tmp/coreutils_realpath/missing/child",
+                                      NULL};
+    char* realpath_strip[]    = {"realpath", "-s", "/tmp/coreutils_realpath/link/../link",
+                                 NULL};
+    char* install_file[]      = {"install",
+                                 "-m",
+                                 "0640",
+                                 "/tmp/coreutils_realpath/source",
+                                 "/tmp/coreutils_realpath/installed",
+                                 NULL};
+    char* install_directory[] = {
+        "install", "-d", "-m", "0700", "/tmp/coreutils_realpath/tree/a/b", NULL};
+    char* install_leading[] = {"install", "-D", "/tmp/coreutils_realpath/source",
+                               "/tmp/coreutils_realpath/leading/x/y", NULL};
+
+    (void) unlink("/tmp/coreutils_realpath/installed");
+    (void) unlink("/tmp/coreutils_realpath/link");
+    (void) rmdir("/tmp/coreutils_realpath/exist");
+
+    if ((mkdir("/tmp/coreutils_realpath", 0777) != 0 && errno != EEXIST) ||
+        (mkdir("/tmp/coreutils_realpath/exist", 0777) != 0 && errno != EEXIST) ||
+        symlink("exist", "/tmp/coreutils_realpath/link") != 0 ||
+        put_file("/tmp/coreutils_realpath/source", "payload\n") != 0)
+        return fail("install/realpath fixtures");
+
+    int status = 0;
+
+    if (check("realpath existing", realpath_existing, NULL, 0,
+              "/tmp/coreutils_realpath/exist\n", 1) != 0 ||
+        check("realpath relative", realpath_relative, NULL, 0,
+              "coreutils_realpath/exist\n", 1) != 0 ||
+        check("realpath missing last", realpath_missing, NULL, 0,
+              "/tmp/coreutils_realpath/missing\n", 1) != 0 ||
+        check("realpath missing inner", realpath_missing_child, NULL, 1, NULL, 0) != 0 ||
+        check("realpath strip", realpath_strip, NULL, 0, "/tmp/coreutils_realpath/link\n",
+              1) != 0 ||
+        check("install file", install_file, NULL, 0, NULL, 0) != 0 ||
+        !has_mode("/tmp/coreutils_realpath/installed", 0640) ||
+        !file_equals("/tmp/coreutils_realpath/installed", "payload\n") ||
+        check("install -d", install_directory, NULL, 0, NULL, 0) != 0 ||
+        !has_mode("/tmp/coreutils_realpath/tree/a/b", 0700) ||
+        check("install -D", install_leading, NULL, 0, NULL, 0) != 0 ||
+        !file_equals("/tmp/coreutils_realpath/leading/x/y", "payload\n"))
+        status = 1;
+
+    return status;
+}
+
 int main(void) {
     /* Mount policy belongs to the image, and this test binary is the image's
      * init: bring up /tmp before anything writes there.  An older kernel may
@@ -2762,6 +2815,9 @@ int main(void) {
         return 1;
 
     if (id_checks() != 0)
+        return 1;
+
+    if (install_realpath_checks() != 0)
         return 1;
 
     if (chdir("/bin") != 0)
