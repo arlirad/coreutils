@@ -29,6 +29,7 @@ typedef struct {
     int                sync;
     int                noerror;
     int                sync_output;
+    int                sync_data;
 } dd_options;
 
 static int print_help(void) {
@@ -182,18 +183,25 @@ static int parse_conversions(dd_options* options, const char* text) {
         if (length == 0)
             return -1;
 
-        if (length == 7 && strncmp(text, "notrunc", length) == 0)
+        if (length == 7 && strncmp(text, "notrunc", length) == 0) {
             options->notrunc = 1;
-        else if (length == 4 && strncmp(text, "sync", length) == 0)
+        }
+        else if (length == 4 && strncmp(text, "sync", length) == 0) {
             options->sync = 1;
-        else if (length == 7 && strncmp(text, "noerror", length) == 0)
+        }
+        else if (length == 7 && strncmp(text, "noerror", length) == 0) {
             options->noerror = 1;
-        else if (length == 5 && strncmp(text, "fsync", length) == 0)
+        }
+        else if (length == 5 && strncmp(text, "fsync", length) == 0) {
             options->sync_output = 1;
-        else if (length == 9 && strncmp(text, "fdatasync", length) == 0)
+        }
+        else if (length == 9 && strncmp(text, "fdatasync", length) == 0) {
             options->sync_output = 1;
-        else
+            options->sync_data   = 1;
+        }
+        else {
             return -1;
+        }
 
         if (comma == NULL)
             break;
@@ -641,10 +649,12 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (options.sync_output && fsync(outfd) < 0) {
+    if (options.sync_output &&
+        (options.sync_data ? fdatasync(outfd) : fsync(outfd)) < 0) {
         char detail[512];
 
-        snprintf(detail, sizeof detail, "fsync failed for '%s': %s", output_label,
+        snprintf(detail, sizeof detail, "%s failed for '%s': %s",
+                 options.sync_data ? "fdatasync" : "fsync", output_label,
                  strerror(errno));
         cu_error("dd", detail);
 
