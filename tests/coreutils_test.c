@@ -2354,6 +2354,144 @@ static int five_tools_checks(void) {
     return 0;
 }
 
+static int size_is(const char* path, long long expected) {
+    struct stat info;
+
+    return stat(path, &info) == 0 && (long long) info.st_size == expected;
+}
+
+static int batch_a_checks(void) {
+    char* sleep_zero[]       = {"sleep", "0", NULL};
+    char* sleep_fraction[]   = {"sleep", "0.01", NULL};
+    char* sleep_sum[]        = {"sleep", "0.01", "0.01", NULL};
+    char* sleep_invalid[]    = {"sleep", "invalid", NULL};
+    char* timeout_true[]     = {"timeout", "5", "true", NULL};
+    char* timeout_expire[]   = {"timeout", "1", "sleep", "30", NULL};
+    char* timeout_preserve[] = {"timeout", "--preserve-status", "1", "sleep", "30", NULL};
+    char* timeout_missing[]  = {"timeout", "5", "/no/such/command", NULL};
+    char* timeout_none[]     = {"timeout", NULL};
+    char* yes_help[]         = {"yes", "--help", NULL};
+    char* yes_bounded[]      = {"timeout", "0.05", "yes", "hello", NULL};
+    char* tty_file[]         = {"tty", NULL};
+    char* tty_silent[]       = {"tty", "-s", NULL};
+    char* mktemp_file[]      = {"mktemp", "/tmp/coreutils_mktemp.XXXXXX", NULL};
+    char* mktemp_dir[]       = {"mktemp", "-d", "/tmp/coreutils_mktemp_dir.XXXXXX", NULL};
+    char* mktemp_dry[]       = {"mktemp", "-u", "/tmp/coreutils_mktemp_dry.XXXXXX", NULL};
+    char* mktemp_bad[]       = {"mktemp", "/tmp/coreutils_mktemp_bad", NULL};
+    char* truncate_grow[]    = {"truncate", "-s", "10", "/tmp/coreutils_truncate", NULL};
+    char* truncate_shrink[]  = {"truncate", "-s", "-2", "/tmp/coreutils_truncate", NULL};
+    char* truncate_more[]    = {"truncate", "-s", "+5", "/tmp/coreutils_truncate", NULL};
+    char* truncate_reference[] = {"truncate", "-r", "/tmp/coreutils_truncate",
+                                  "/tmp/coreutils_truncate_ref", NULL};
+    char* truncate_create[]    = {"truncate", "-s", "3", "/tmp/coreutils_truncate_new",
+                                  NULL};
+    char* truncate_no_create[] = {
+        "truncate", "-c", "-s", "0", "/tmp/coreutils_truncate_missing", NULL};
+    char* truncate_no_size[]  = {"truncate", "/tmp/coreutils_truncate", NULL};
+    char* truncate_bad_size[] = {"truncate", "-s", "1Q", "/tmp/coreutils_truncate", NULL};
+    char* printenv_all[]      = {"printenv", NULL};
+    char* printenv_one[]      = {"printenv", "B", NULL};
+    char* printenv_missing[]  = {"printenv", "A", "C", "B", NULL};
+    char* factor_12[]         = {"factor", "12", NULL};
+    char* factor_prime[]      = {"factor", "97", NULL};
+    char* factor_one[]        = {"factor", "1", NULL};
+    char* factor_stdin[]      = {"factor", NULL};
+    char* factor_invalid[]    = {"factor", "abc", NULL};
+    char* factor_semiprime[]  = {"factor", "1000036000099", NULL};
+    char* who_heading[]       = {"who", "-H", NULL};
+    char* who_count[]         = {"who", "-q", NULL};
+    char* who_default[]       = {"who", NULL};
+    char* who_am_i[]          = {"who", "am", "i", NULL};
+    char* who_bad[]           = {"who", "--bad", NULL};
+    char* users_default[]     = {"users", NULL};
+
+    char* printenv_environment[] = {"A=1", "B=2", NULL};
+
+    if (put_file("/tmp/coreutils_truncate", "hello") != 0)
+        return fail("truncate setup");
+
+    if (check("sleep zero", sleep_zero, NULL, 0, NULL, 0) ||
+        check("sleep fraction", sleep_fraction, NULL, 0, NULL, 0) ||
+        check("sleep sum", sleep_sum, NULL, 0, NULL, 0) ||
+        check("sleep invalid", sleep_invalid, NULL, 1, NULL, 0))
+        return 1;
+
+    if (check("timeout true", timeout_true, NULL, 0, NULL, 0) ||
+        check("timeout expires", timeout_expire, NULL, 124, NULL, 0) ||
+        check("timeout preserve status", timeout_preserve, NULL, 143, NULL, 0) ||
+        check("timeout missing command", timeout_missing, NULL, 127, NULL, 0) ||
+        check("timeout no operand", timeout_none, NULL, 125, NULL, 0))
+        return 1;
+
+    if (check("yes --help", yes_help, NULL, 0, "Usage: yes", 0) ||
+        check("yes bounded", yes_bounded, NULL, 124, "", 0))
+        return 1;
+
+    if (check("tty not a tty", tty_file, "", 1, "not a tty\n", 1) ||
+        check("tty silent", tty_silent, "", 1, NULL, 0))
+        return 1;
+
+    if (check("mktemp file", mktemp_file, NULL, 0, "/tmp/coreutils_mktemp.", 0) ||
+        check("mktemp directory", mktemp_dir, NULL, 0, "/tmp/coreutils_mktemp_dir.", 0) ||
+        check("mktemp dry run", mktemp_dry, NULL, 0, "/tmp/coreutils_mktemp_dry.", 0) ||
+        check("mktemp too few X", mktemp_bad, NULL, 1, NULL, 0))
+        return 1;
+
+    if (check("truncate grow", truncate_grow, NULL, 0, NULL, 0) ||
+        !size_is("/tmp/coreutils_truncate", 10))
+        return fail("truncate grow size");
+
+    if (check("truncate shrink", truncate_shrink, NULL, 0, NULL, 0) ||
+        !size_is("/tmp/coreutils_truncate", 8))
+        return fail("truncate shrink size");
+
+    if (check("truncate grow relative", truncate_more, NULL, 0, NULL, 0) ||
+        !size_is("/tmp/coreutils_truncate", 13))
+        return fail("truncate relative size");
+
+    if (check("truncate reference", truncate_reference, NULL, 0, NULL, 0) ||
+        !size_is("/tmp/coreutils_truncate_ref", 13))
+        return fail("truncate reference size");
+
+    if (check("truncate create", truncate_create, NULL, 0, NULL, 0) ||
+        !size_is("/tmp/coreutils_truncate_new", 3))
+        return fail("truncate create size");
+
+    if (check("truncate no-create", truncate_no_create, NULL, 0, NULL, 0) ||
+        !is_absent("/tmp/coreutils_truncate_missing"))
+        return fail("truncate no-create");
+
+    if (check("truncate no size", truncate_no_size, NULL, 1, NULL, 0) ||
+        check("truncate bad size", truncate_bad_size, NULL, 1, NULL, 0))
+        return 1;
+
+    if (check_env("printenv all", printenv_all, printenv_environment, 0, "A=1\nB=2\n",
+                  1) ||
+        check_env("printenv one", printenv_one, printenv_environment, 0, "2\n", 1) ||
+        check_env("printenv missing", printenv_missing, printenv_environment, 1, "1\n2\n",
+                  1))
+        return 1;
+
+    if (check("factor 12", factor_12, NULL, 0, "12: 2 2 3\n", 1) ||
+        check("factor prime", factor_prime, NULL, 0, "97: 97\n", 1) ||
+        check("factor one", factor_one, NULL, 0, "1:\n", 1) ||
+        check("factor stdin", factor_stdin, "12 15\n", 0, "12: 2 2 3\n15: 3 5\n", 1) ||
+        check("factor invalid", factor_invalid, NULL, 1, NULL, 0) ||
+        check("factor semiprime", factor_semiprime, NULL, 0,
+              "1000036000099: 1000003 1000033\n", 1))
+        return 1;
+
+    if (check("who heading", who_heading, NULL, 0, "USER", 0) ||
+        check("who count", who_count, NULL, 0, "# users=", 0) ||
+        check("who default", who_default, NULL, 0, "", 0) ||
+        check("who am i", who_am_i, NULL, 0, "", 0) ||
+        check("who bad option", who_bad, NULL, 1, NULL, 0) ||
+        check("users", users_default, NULL, 0, "", 0))
+        return 1;
+
+    return 0;
+}
+
 int main(void) {
     /* Mount policy belongs to the image, and this test binary is the image's
      * init: bring up /tmp before anything writes there.  An older kernel may
@@ -3205,11 +3343,16 @@ int main(void) {
     if (five_tools_checks() != 0)
         return 1;
 
+    if (batch_a_checks() != 0)
+        return 1;
+
     const char* help[] = {
-        "cat",    "head",  "wc",    "ls",    "find",  "pwd",      "uname",   "echo",
-        "env",    "true",  "false", "mkdir", "rm",    "cp",       "mv",      "grep",
-        "sort",   "cut",   "tee",   "touch", "chmod", "basename", "dirname", "poweroff",
-        "reboot", "clear", "dd",    "du",    "df",    "stat",     "nohup",   NULL};
+        "cat",      "head",     "wc",       "ls",     "find",    "pwd",   "uname",
+        "echo",     "env",      "true",     "false",  "mkdir",   "rm",    "cp",
+        "mv",       "grep",     "sort",     "cut",    "tee",     "touch", "chmod",
+        "basename", "dirname",  "poweroff", "reboot", "clear",   "dd",    "du",
+        "df",       "stat",     "nohup",    "sleep",  "timeout", "yes",   "tty",
+        "mktemp",   "truncate", "printenv", "factor", "who",     "users", NULL};
 
     for (int i = 0; help[i] != NULL; ++i) {
         char* args[] = {(char*) help[i], "--help", NULL};
