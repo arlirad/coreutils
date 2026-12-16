@@ -355,9 +355,15 @@ $clang -std=c11 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -I "$root/utils/coreutil
     "$root/utils/coreutils/tests/mv_cross_fs_test.c" "$out/host/mv_close.o" \
     -Wl,--wrap=write -Wl,--wrap=rename "$out/host/libastiautils.a" -o "$out/host/mv_cross_fs_test"
 "$out/host/mv_cross_fs_test"
+# login.c uses PAM when the headers are installed; link it in that case.
+login_libs=
+if [ -f /usr/include/security/pam_appl.h ]; then
+    login_libs=-lpam
+fi
 $clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter \
     -D_DEFAULT_SOURCE -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
-    "$root/utils/coreutils/tests/login_read_test.c" "$out/host/libastiautils.a" -o "$out/host/login_read_test"
+    "$root/utils/coreutils/tests/login_read_test.c" "$out/host/libastiautils.a" \
+    $login_libs -o "$out/host/login_read_test"
 "$out/host/login_read_test"
 $clang -std=c11 -Wall -Wextra -Werror -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
     "$root/utils/coreutils/tests/read_retry_test.c" "$out/host/libastiautils.a" -o "$out/host/read_retry_test" \
