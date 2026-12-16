@@ -6,9 +6,10 @@ Astia libc, and keeps its behavior small enough to test on the real kernel.
 
 Currently built:
 
-`basename` `cat` `chmod` `clear` `cp` `cut` `dirname` `echo` `env` `false`
-`find` `grep` `head` `id` `ln` `login` `ls` `mkdir` `mv` `poweroff` `ps` `pwd`
-`readlink` `reboot` `rm` `sort` `tail` `tee` `touch` `true` `uname` `whoami` `wc`
+`basename` `cat` `chmod` `clear` `cp` `cut` `dd` `df` `dirname` `du` `echo` `env`
+`false` `find` `grep` `head` `id` `ln` `login` `ls` `mkdir` `mv` `nohup` `poweroff`
+`ps` `pwd` `readlink` `reboot` `rm` `sort` `stat` `tail` `tee` `touch` `true`
+`uname` `whoami` `wc`
 
 Build them with:
 
@@ -52,5 +53,14 @@ credentials and supplementary groups, and execs the account shell. There is
 no PAM, shadow, crypt, networking, or password backend: only the `x`
 convention (and an empty, explicitly passwordless field) is accepted; other
 password fields are rejected clearly.
+
+`dd` copies with `if=`, `of=`, `bs=`, `ibs=`, `obs=`, `count=`, `skip=`,
+`seek=`, `status=none|noxfer` and `conv=notrunc,sync,noerror,fdatasync,fsync`
+(`fdatasync` is serviced by `fsync` on Astia).  `du` summarizes disk usage
+(`-a -s -h -k -m -b -c -x -d N`), `df` reports free space (`-h -k -P -a`,
+using `/proc/mounts` when it exists), `stat` prints file status in its verbose,
+`-t`, or `-c`/`--printf` forms (`-L` follows links), and `nohup` runs a command
+with `SIGHUP` ignored, appending to `nohup.out` when standard output is a
+terminal.
 
 See [`../../docs/1/`](../../docs/1/) for the section 1 command reference.

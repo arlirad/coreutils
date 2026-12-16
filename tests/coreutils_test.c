@@ -2103,6 +2103,257 @@ static int long_path_checks(void) {
     return 0;
 }
 
+static int put_repeated(const char* path, size_t count, char value) {
+    FILE* file = fopen(path, "w");
+    if (file == NULL)
+        return -1;
+
+    for (size_t index = 0; index < count; ++index) {
+        if (fputc(value, file) == EOF) {
+            fclose(file);
+
+            return -1;
+        }
+    }
+
+    return fclose(file);
+}
+
+static int file_has_size(const char* path, long expected) {
+    struct stat info;
+
+    return stat(path, &info) == 0 && info.st_size == expected;
+}
+
+static int five_tools_checks(void) {
+    /* A previous QEMU run may have stopped halfway through this section. */
+    (void) unlink("/tmp/coreutils_dd_in");
+    (void) unlink("/tmp/coreutils_dd_out");
+    (void) unlink("/tmp/coreutils_dd_seek");
+    (void) unlink("/tmp/coreutils_dd_sync");
+    (void) unlink("/tmp/coreutils_nohup_noexec");
+    (void) unlink("/tmp/nohup.out");
+    (void) unlink("/tmp/coreutils_du_tree/a");
+    (void) unlink("/tmp/coreutils_du_tree/hard");
+    (void) unlink("/tmp/coreutils_du_tree/sub/b");
+    (void) rmdir("/tmp/coreutils_du_tree/sub");
+    (void) rmdir("/tmp/coreutils_du_tree");
+    (void) unlink("/tmp/coreutils_stat");
+    (void) unlink("/tmp/coreutils_stat_link");
+
+    if (mkdir("/tmp/coreutils_du_tree", 0777) != 0 ||
+        mkdir("/tmp/coreutils_du_tree/sub", 0777) != 0 ||
+        put_file("/tmp/coreutils_du_tree/a", "12345") != 0 ||
+        put_file("/tmp/coreutils_du_tree/sub/b", "xyz") != 0 ||
+        link("/tmp/coreutils_du_tree/a", "/tmp/coreutils_du_tree/hard") != 0 ||
+        put_file("/tmp/coreutils_dd_in", "alpha\n") != 0 ||
+        put_repeated("/tmp/coreutils_du_block", 1024, 'z') != 0 ||
+        put_file("/tmp/coreutils_nohup_noexec", "not an executable\n") != 0 ||
+        chmod("/tmp/coreutils_nohup_noexec", 0644) != 0 ||
+        put_file("/tmp/coreutils_stat", "hello\n") != 0 ||
+        chmod("/tmp/coreutils_stat", 0640) != 0 ||
+        symlink("/tmp/coreutils_stat", "/tmp/coreutils_stat_link") != 0)
+        return fail("five tools fixture setup");
+
+    char* dd_copy[]  = {"dd",
+                        "if=/tmp/coreutils_dd_in",
+                        "of=/tmp/coreutils_dd_out",
+                        "bs=6",
+                        "count=1",
+                        "status=none",
+                        NULL};
+    char* dd_short[] = {"dd", "if=/tmp/coreutils_dd_in", "bs=4", "count=1", "status=none",
+                        NULL};
+    char* dd_skip[]  = {"dd", "if=/tmp/coreutils_dd_in", "bs=2", "skip=1", "status=none",
+                        NULL};
+    char* dd_sync[]  = {"dd",
+                        "if=/tmp/coreutils_dd_in",
+                        "of=/tmp/coreutils_dd_sync",
+                        "bs=8",
+                        "conv=sync",
+                        "status=none",
+                        NULL};
+    char* dd_seek[]  = {"dd",
+                        "if=/tmp/coreutils_dd_in",
+                        "of=/tmp/coreutils_dd_seek",
+                        "bs=2",
+                        "seek=2",
+                        "conv=notrunc",
+                        "status=none",
+                        NULL};
+    char* dd_fsync[] = {"dd",
+                        "if=/tmp/coreutils_dd_in",
+                        "of=/tmp/coreutils_dd_out",
+                        "conv=fsync",
+                        "status=none",
+                        NULL};
+    char* dd_missing[] = {"dd", "if=/tmp/coreutils_missing", "of=/tmp/coreutils_dd_out",
+                          "status=none", NULL};
+    char* dd_bad[]     = {"dd", "nonsense", NULL};
+    char* du_tree[]    = {"du", "-sb", "/tmp/coreutils_du_tree", NULL};
+    char* du_file[]    = {"du", "-b", "/tmp/coreutils_du_tree/a", NULL};
+    char* du_human[]   = {"du", "-h", "--apparent-size", "/tmp/coreutils_du_block", NULL};
+    char* du_total[]   = {"du", "-c", "-bs", "/tmp/coreutils_du_tree", NULL};
+    char* du_all[]     = {"du", "-ab", "/tmp/coreutils_du_tree", NULL};
+    char* du_default[] = {"du", "/tmp/coreutils_du_tree/a", NULL};
+    char* du_missing[] = {"du", "/tmp/coreutils_missing", NULL};
+    char* df_posix[]   = {"df", "-P", "/", NULL};
+    char* df_human[]   = {"df", "-h", "/", NULL};
+    char* df_default[] = {"df", "/", NULL};
+    char* df_k[]       = {"df", "-k", "/", NULL};
+    char* df_missing[] = {"df", "/tmp/coreutils_missing", NULL};
+    char* stat_fields[]   = {"stat", "-c", "%n %s %F %a %A %h", "/tmp/coreutils_stat",
+                             NULL};
+    char* stat_names[]    = {"stat", "-c", "%U %G", "/tmp/coreutils_stat", NULL};
+    char* stat_terse[]    = {"stat", "-t", "/tmp/coreutils_stat", NULL};
+    char* stat_verbose[]  = {"stat", "/tmp/coreutils_stat", NULL};
+    char* stat_link[]     = {"stat", "-c", "%F", "/tmp/coreutils_stat_link", NULL};
+    char* stat_follow[]   = {"stat", "-L", "-c", "%F", "/tmp/coreutils_stat_link", NULL};
+    char* stat_printf[]   = {"stat", "--printf", "a\\tb\\n", "/tmp/coreutils_stat", NULL};
+    char* stat_missing[]  = {"stat", "/tmp/coreutils_missing", NULL};
+    char* nohup_true[]    = {"nohup", "true", NULL};
+    char* nohup_echo[]    = {"nohup", "echo", "hi", NULL};
+    char* nohup_missing[] = {"nohup", "/no/such/command", NULL};
+    char* nohup_noexec[]  = {"nohup", "/tmp/coreutils_nohup_noexec", NULL};
+    char* nohup_none[]    = {"nohup", NULL};
+    char* nohup_tty[]     = {"nohup", "echo", "tty", NULL};
+    char* nohup_env[]     = {"PATH=/bin", NULL};
+
+    if (check("dd copy", dd_copy, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_dd_out", "alpha\n"))
+        return fail("dd copy output");
+
+    if (check("dd short block", dd_short, NULL, 0, "alph", 1))
+        return 1;
+
+    if (check("dd skip", dd_skip, NULL, 0, "pha\n", 1))
+        return 1;
+
+    if (check("dd conv=sync", dd_sync, NULL, 0, NULL, 0) ||
+        !file_has_size("/tmp/coreutils_dd_sync", 8))
+        return fail("dd conv=sync output");
+
+    if (put_file("/tmp/coreutils_dd_seek", "ABCDEFGH") != 0)
+        return fail("dd seek fixture");
+
+    if (check("dd seek notrunc", dd_seek, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_dd_seek", "ABCDalpha\n"))
+        return fail("dd seek output");
+
+    if (check("dd conv=fsync", dd_fsync, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_dd_out", "alpha\n"))
+        return fail("dd conv=fsync output");
+
+    if (check("dd missing input", dd_missing, NULL, 1, NULL, 0) ||
+        check("dd bad operand", dd_bad, NULL, 1, NULL, 0))
+        return 1;
+
+    if (check("du apparent summary", du_tree, NULL, 0, "8\t/tmp/coreutils_du_tree\n", 1))
+        return 1;
+
+    if (check("du apparent file", du_file, NULL, 0, "5\t/tmp/coreutils_du_tree/a\n", 1))
+        return 1;
+
+    if (check("du human", du_human, NULL, 0, "1.0K\t/tmp/coreutils_du_block\n", 1))
+        return 1;
+
+    if (check("du grand total", du_total, NULL, 0,
+              "8\t/tmp/coreutils_du_tree\n8\ttotal\n", 1))
+        return 1;
+
+    if (check("du all", du_all, NULL, 0, "/tmp/coreutils_du_tree/sub/b", 0))
+        return 1;
+
+    if (check("du default blocks", du_default, NULL, 0, NULL, 0) ||
+        check("du missing", du_missing, NULL, 1, NULL, 0))
+        return 1;
+
+    if (check("df POSIX", df_posix, NULL, 0,
+              "Filesystem     1024-blocks    Used Available Capacity Mounted on\n"
+              "/                  4194304 2097152   2097152      50% /\n",
+              1))
+        return 1;
+
+    if (check("df human", df_human, NULL, 0,
+              "Filesystem      Size  Used Avail Use% Mounted on\n"
+              "/               4.0G  2.0G  2.0G  50% /\n",
+              1))
+        return 1;
+
+    if (check("df default", df_default, NULL, 0,
+              "Filesystem     1K-blocks    Used Available Use% Mounted on\n"
+              "/                4194304 2097152   2097152  50% /\n",
+              1))
+        return 1;
+
+    if (check("df -k", df_k, NULL, 0,
+              "Filesystem     1K-blocks    Used Available Use% Mounted on\n"
+              "/                4194304 2097152   2097152  50% /\n",
+              1) ||
+        check("df missing", df_missing, NULL, 1, NULL, 0))
+        return 1;
+
+    if (check("stat format", stat_fields, NULL, 0,
+              "/tmp/coreutils_stat 6 regular file 640 -rw-r----- 1\n", 1))
+        return 1;
+
+    if (check("stat names", stat_names, NULL, 0, "root root\n", 1))
+        return 1;
+
+    if (check("stat terse", stat_terse, NULL, 0, "/tmp/coreutils_stat 6 ", 0))
+        return 1;
+
+    if (check("stat verbose file", stat_verbose, NULL, 0, "  File: /tmp/coreutils_stat\n",
+              0) ||
+        check("stat verbose type", stat_verbose, NULL, 0, "regular file", 0))
+        return 1;
+
+    if (check("stat link", stat_link, NULL, 0, "symbolic link\n", 1) ||
+        check("stat follow", stat_follow, NULL, 0, "regular file\n", 1))
+        return 1;
+
+    if (check("stat printf", stat_printf, NULL, 0, "a\tb\n", 1) ||
+        check("stat missing", stat_missing, NULL, 1, NULL, 0))
+        return 1;
+
+    if (check("nohup true", nohup_true, NULL, 0, "", 1) ||
+        check("nohup echo", nohup_echo, NULL, 0, "hi\n", 1))
+        return 1;
+
+    if (check("nohup missing command", nohup_missing, NULL, 127,
+              "nohup: failed to run command '/no/such/command': No such file or "
+              "directory\n",
+              1) ||
+        check("nohup non-executable", nohup_noexec, NULL, 126,
+              "nohup: failed to run command '/tmp/coreutils_nohup_noexec': "
+              "Permission denied\n",
+              1) ||
+        check("nohup no operand", nohup_none, NULL, 125, NULL, 0))
+        return 1;
+
+    /* With a terminal on standard output, nohup appends to nohup.out instead. */
+    if (chdir("/tmp") != 0)
+        return fail("nohup chdir");
+
+    if (check_pty("nohup tty", nohup_tty, nohup_env, 80, ""))
+        return 1;
+
+    if (chdir("/bin") != 0)
+        return fail("nohup chdir back");
+
+    if (!file_equals("/tmp/nohup.out", "tty\n"))
+        return fail("nohup tty output");
+
+    (void) unlink("/tmp/nohup.out");
+    (void) unlink("/tmp/coreutils_dd_in");
+    (void) unlink("/tmp/coreutils_dd_out");
+    (void) unlink("/tmp/coreutils_dd_seek");
+    (void) unlink("/tmp/coreutils_dd_sync");
+    (void) unlink("/tmp/coreutils_nohup_noexec");
+
+    return 0;
+}
+
 int main(void) {
     /* Mount policy belongs to the image, and this test binary is the image's
      * init: bring up /tmp before anything writes there.  An older kernel may
@@ -2951,11 +3202,14 @@ int main(void) {
     if (chmod_symlink_checks() != 0)
         return 1;
 
-    const char* help[] = {"cat",    "head",  "wc",    "ls",       "find",    "pwd",
-                          "uname",  "echo",  "env",   "true",     "false",   "mkdir",
-                          "rm",     "cp",    "mv",    "grep",     "sort",    "cut",
-                          "tee",    "touch", "chmod", "basename", "dirname", "poweroff",
-                          "reboot", "clear", NULL};
+    if (five_tools_checks() != 0)
+        return 1;
+
+    const char* help[] = {
+        "cat",    "head",  "wc",    "ls",    "find",  "pwd",      "uname",   "echo",
+        "env",    "true",  "false", "mkdir", "rm",    "cp",       "mv",      "grep",
+        "sort",   "cut",   "tee",   "touch", "chmod", "basename", "dirname", "poweroff",
+        "reboot", "clear", "dd",    "du",    "df",    "stat",     "nohup",   NULL};
 
     for (int i = 0; help[i] != NULL; ++i) {
         char* args[] = {(char*) help[i], "--help", NULL};
