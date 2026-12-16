@@ -2492,6 +2492,249 @@ static int batch_a_checks(void) {
     return 0;
 }
 
+/* od, split, uniq, tac, nl, paste, comm, join, expand, unexpand, fold, fmt,
+ * shuf and expr (the batch-b additions). */
+static int batch_b_checks(void) {
+    char* od_default[]    = {"od", NULL};
+    char* od_chars[]      = {"od", "-c", NULL};
+    char* od_hex[]        = {"od", "-An", "-t", "x1", NULL};
+    char* od_limit[]      = {"od", "-N", "2", NULL};
+    char* tac_default[]   = {"tac", NULL};
+    char* tac_separator[] = {"tac", "-s", "X", NULL};
+    char* tac_before[]    = {"tac", "-b", NULL};
+    char* uniq_default[]  = {"uniq", NULL};
+    char* uniq_count[]    = {"uniq", "-c", NULL};
+    char* uniq_repeated[] = {"uniq", "-d", NULL};
+    char* uniq_unique[]   = {"uniq", "-u", NULL};
+    char* uniq_fold[]     = {"uniq", "-i", NULL};
+    char* uniq_fields[]   = {"uniq", "-f", "1", NULL};
+    char* uniq_chars[]    = {"uniq", "-w", "1", NULL};
+    char* nl_default[]    = {"nl", NULL};
+    char* nl_all[]        = {"nl", "-ba", NULL};
+    char* nl_format[]     = {"nl", "-w", "3", "-n", "rz", "-s", ": ", NULL};
+    char* nl_join[]       = {"nl", "-l", "2", "-ba", NULL};
+    char* paste_files[]   = {"paste", "/tmp/coreutils_paste_1", "/tmp/coreutils_paste_2",
+                             NULL};
+    char* paste_serial[]  = {"paste", "-s", "/tmp/coreutils_paste_1",
+                             "/tmp/coreutils_paste_2", NULL};
+    char* paste_delimiters[] = {
+        "paste", "-d", ":-", "/tmp/coreutils_paste_1", "/tmp/coreutils_paste_2", NULL};
+    char* paste_stdin[]    = {"paste", NULL};
+    char* comm_default[]   = {"comm", "/tmp/coreutils_comm_1", "/tmp/coreutils_comm_2",
+                              NULL};
+    char* comm_only_both[] = {"comm", "-12", "/tmp/coreutils_comm_1",
+                              "/tmp/coreutils_comm_2", NULL};
+    char* comm_no_first[]  = {"comm", "-13", "/tmp/coreutils_comm_1",
+                              "/tmp/coreutils_comm_2", NULL};
+    char* comm_no_second[] = {"comm", "-23", "/tmp/coreutils_comm_1",
+                              "/tmp/coreutils_comm_2", NULL};
+    char* comm_delimiter[] = {"comm", "--output-delimiter=:", "/tmp/coreutils_comm_1",
+                              "/tmp/coreutils_comm_2", NULL};
+    char* join_default[]   = {"join", "/tmp/coreutils_join_1", "/tmp/coreutils_join_2",
+                              NULL};
+    char* join_first[] = {"join", "-a1", "/tmp/coreutils_join_1", "/tmp/coreutils_join_2",
+                          NULL};
+    char* join_both[]  = {
+        "join", "-a1", "-a2", "/tmp/coreutils_join_1", "/tmp/coreutils_join_2", NULL};
+    char* join_unpaired[] = {"join", "-v1", "/tmp/coreutils_join_1",
+                             "/tmp/coreutils_join_2", NULL};
+    char* join_output[]   = {
+        "join", "-o", "0,1.2,2.2", "/tmp/coreutils_join_1", "/tmp/coreutils_join_2",
+        NULL};
+    char* join_colon[]       = {"join", "-t:", "/tmp/coreutils_join_colon_1",
+                                "/tmp/coreutils_join_colon_2", NULL};
+    char* join_colon_all[]   = {"join",
+                                "-t:",
+                                "-a1",
+                                "-a2",
+                                "/tmp/coreutils_join_colon_1",
+                                "/tmp/coreutils_join_colon_2",
+                                NULL};
+    char* expand_default[]   = {"expand", NULL};
+    char* expand_tabs[]      = {"expand", "-t", "4", NULL};
+    char* expand_initial[]   = {"expand", "-i", NULL};
+    char* expand_stops[]     = {"expand", "-t", "1,3", NULL};
+    char* unexpand_default[] = {"unexpand", NULL};
+    char* unexpand_all[]     = {"unexpand", "-a", NULL};
+    char* unexpand_tabs[]    = {"unexpand", "-t", "4", NULL};
+    char* fold_width[]       = {"fold", "-w", "4", NULL};
+    char* fold_spaces[]      = {"fold", "-s", "-w", "5", NULL};
+    char* fold_tab[]         = {"fold", "-w", "3", NULL};
+    char* fmt_width[]        = {"fmt", "-w", "12", NULL};
+    char* fmt_uniform[]      = {"fmt", "-u", NULL};
+    char* fmt_split[]        = {"fmt", "-s", "-w", "10", NULL};
+    char* shuf_echo[]        = {"shuf", "-e", "only", NULL};
+    char* shuf_range[]       = {"shuf", "-i", "5-5", NULL};
+    char* shuf_none[]        = {"shuf", "-n", "0", "-e", "a", "b", NULL};
+    char* expr_add[]         = {"expr", "1", "+", "2", NULL};
+    char* expr_divide[]      = {"expr", "7", "/", "2", NULL};
+    char* expr_match[]       = {"expr", "abc", ":", "a.c", NULL};
+    char* expr_group[]       = {"expr", "abc", ":", "a\\(b\\)c", NULL};
+    char* expr_length[]      = {"expr", "length", "abcde", NULL};
+    char* expr_substr[]      = {"expr", "substr", "abcde", "2", "3", NULL};
+    char* expr_index[]       = {"expr", "index", "abcde", "dx", NULL};
+    char* expr_numeric[]     = {"expr", "1", "=", "01", NULL};
+    char* expr_no_match[]    = {"expr", "abc", ":", "z", NULL};
+    char* expr_zero[]        = {"expr", "0", NULL};
+    char* expr_non_integer[] = {"expr", "a", "+", "1", NULL};
+    char* expr_zero_divide[] = {"expr", "1", "/", "0", NULL};
+    char* split_lines[]      = {
+        "split", "-l", "1", "/tmp/coreutils_split_input", "/tmp/coreutils_split_l_",
+        NULL};
+    char* split_bytes[] = {
+        "split", "-b", "2", "/tmp/coreutils_split_bytes", "/tmp/coreutils_split_b_",
+        NULL};
+    char* split_chunks[] = {
+        "split", "-n", "3", "/tmp/coreutils_split_input", "/tmp/coreutils_split_n_",
+        NULL};
+    char* split_numeric[] = {"split",
+                             "-d",
+                             "-a",
+                             "2",
+                             "-l",
+                             "1",
+                             "/tmp/coreutils_split_input",
+                             "/tmp/coreutils_split_d_",
+                             NULL};
+    char* split_suffix[]  = {"split",
+                             "-l",
+                             "1",
+                             "--additional-suffix=.txt",
+                             "/tmp/coreutils_split_input",
+                             "/tmp/coreutils_split_s_",
+                             NULL};
+    char* split_default[] = {"split", "/tmp/coreutils_split_input",
+                             "/tmp/coreutils_split_a_", NULL};
+
+    if (put_file("/tmp/coreutils_split_input", "a\nb\nc\n") != 0 ||
+        put_file("/tmp/coreutils_split_bytes", "abcdef") != 0 ||
+        put_file("/tmp/coreutils_paste_1", "1\n2\n3\n") != 0 ||
+        put_file("/tmp/coreutils_paste_2", "x\ny\n") != 0 ||
+        put_file("/tmp/coreutils_comm_1", "a\nc\ne\n") != 0 ||
+        put_file("/tmp/coreutils_comm_2", "b\nc\nd\n") != 0 ||
+        put_file("/tmp/coreutils_join_1", "a 1\nb 2\nc 3\n") != 0 ||
+        put_file("/tmp/coreutils_join_2", "a x\nc y\nd z\n") != 0 ||
+        put_file("/tmp/coreutils_join_colon_1", "a:1\nb:2\n") != 0 ||
+        put_file("/tmp/coreutils_join_colon_2", "a:x\nc:y\n") != 0)
+        return fail("batch b fixture setup");
+
+    int status =
+        check("od default", od_default, "abc\n", 0, "0000000 061141 005143\n0000004\n",
+              1) ||
+        check("od -c", od_chars, "abc\n", 0, "0000000   a   b   c  \\n\n0000004\n", 1) ||
+        check("od -An -t x1", od_hex, "abc\n", 0, " 61 62 63 0a\n", 1) ||
+        check("od -N", od_limit, "abc\n", 0, "0000000 061141\n0000002\n", 1) ||
+        check("tac", tac_default, "a\nb\nc\n", 0, "c\nb\na\n", 1) ||
+        check("tac -s", tac_separator, "aXbXc", 0, "cbXaX", 1) ||
+        check("tac -b", tac_before, "a\nb\nc\n", 0, "\n\nc\nba", 1) ||
+        check("uniq", uniq_default, "a\na\nb\nc\nc\n", 0, "a\nb\nc\n", 1) ||
+        check("uniq -c", uniq_count, "a\na\nb\nc\nc\n", 0,
+              "      2 a\n      1 b\n      2 c\n", 1) ||
+        check("uniq -d", uniq_repeated, "a\na\nb\nc\nc\n", 0, "a\nc\n", 1) ||
+        check("uniq -u", uniq_unique, "a\na\nb\nc\nc\n", 0, "b\n", 1) ||
+        check("uniq -i", uniq_fold, "A\na\nb\n", 0, "A\nb\n", 1) ||
+        check("uniq -f", uniq_fields, "x a\ny a\nz b\n", 0, "x a\nz b\n", 1) ||
+        check("uniq -w", uniq_chars, "ab\nac\n", 0, "ab\n", 1) ||
+        check("nl default", nl_default, "a\n\nb\n", 0, "     1\ta\n       \n     2\tb\n",
+              1) ||
+        check("nl -ba", nl_all, "a\n\nb\n", 0, "     1\ta\n     2\t\n     3\tb\n", 1) ||
+        check("nl format", nl_format, "a\nb\n", 0, "001: a\n002: b\n", 1) ||
+        check("nl -l", nl_join, "a\n\nb\n", 0, "     1\ta\n       \n     2\tb\n", 1) ||
+        check("paste files", paste_files, NULL, 0, "1\tx\n2\ty\n3\t\n", 1) ||
+        check("paste -s", paste_serial, NULL, 0, "1\t2\t3\nx\ty\n", 1) ||
+        check("paste -d", paste_delimiters, NULL, 0, "1:x\n2:y\n3:\n", 1) ||
+        check("paste stdin", paste_stdin, "a\nb\n", 0, "a\nb\n", 1) ||
+        check("comm", comm_default, NULL, 0, "a\n\tb\n\t\tc\n\td\ne\n", 1) ||
+        check("comm -12", comm_only_both, NULL, 0, "c\n", 1) ||
+        check("comm -13", comm_no_first, NULL, 0, "b\nd\n", 1) ||
+        check("comm -23", comm_no_second, NULL, 0, "a\ne\n", 1) ||
+        check("comm delimiter", comm_delimiter, NULL, 0, "a\n:b\n::c\n:d\ne\n", 1) ||
+        check("join", join_default, NULL, 0, "a 1 x\nc 3 y\n", 1) ||
+        check("join -a1", join_first, NULL, 0, "a 1 x\nb 2\nc 3 y\n", 1) ||
+        check("join -a1 -a2", join_both, NULL, 0, "a 1 x\nb 2\nc 3 y\nd z\n", 1) ||
+        check("join -v1", join_unpaired, NULL, 0, "b 2\n", 1) ||
+        check("join -o", join_output, NULL, 0, "a 1 x\nc 3 y\n", 1) ||
+        check("join -t:", join_colon, NULL, 0, "a:1:x\n", 1) ||
+        check("join -t: all", join_colon_all, NULL, 0, "a:1:x\nb:2\nc:y\n", 1) ||
+        check("expand", expand_default, "a\tb\n", 0, "a       b\n", 1) ||
+        check("expand -t", expand_tabs, "a\tb\n", 0, "a   b\n", 1) ||
+        check("expand -i", expand_initial, "a\tb\n", 0, "a\tb\n", 1) ||
+        check("expand stops", expand_stops, "ab\tc\n", 0, "ab c\n", 1) ||
+        check("unexpand", unexpand_default, "        x\n", 0, "\tx\n", 1) ||
+        check("unexpand a", unexpand_all, "a        b\n", 0, "a\t b\n", 1) ||
+        check("unexpand -t", unexpand_tabs, "    x\n", 0, "\tx\n", 1) ||
+        check("fold -w", fold_width, "abcdefghij\n", 0, "abcd\nefgh\nij\n", 1) ||
+        check("fold -s", fold_spaces, "aa bb cc\n", 0, "aa \nbb cc\n", 1) ||
+        check("fold tab", fold_tab, "a\tb\n", 0, "a\n\t\nb\n", 1) ||
+        check("fmt -w", fmt_width, "aaa bbb ccc ddd eee\n", 0, "aaa bbb ccc\nddd eee\n",
+              1) ||
+        check("fmt -u", fmt_uniform, "a  b   c\n", 0, "a b c\n", 1) ||
+        check("fmt -s", fmt_split, "aaa bbb ccc ddd eee fff ggg hhh\n", 0,
+              "aaa bbb\nccc ddd\neee fff\nggg hhh\n", 1) ||
+        check("shuf -e", shuf_echo, NULL, 0, "only\n", 1) ||
+        check("shuf -i", shuf_range, NULL, 0, "5\n", 1) ||
+        check("shuf -n 0", shuf_none, NULL, 0, "", 1) ||
+        check("expr +", expr_add, NULL, 0, "3\n", 1) ||
+        check("expr /", expr_divide, NULL, 0, "3\n", 1) ||
+        check("expr :", expr_match, NULL, 0, "3\n", 1) ||
+        check("expr : group", expr_group, NULL, 0, "b\n", 1) ||
+        check("expr length", expr_length, NULL, 0, "5\n", 1) ||
+        check("expr substr", expr_substr, NULL, 0, "bcd\n", 1) ||
+        check("expr index", expr_index, NULL, 0, "4\n", 1) ||
+        check("expr numeric =", expr_numeric, NULL, 0, "1\n", 1) ||
+        check("expr no match", expr_no_match, NULL, 1, "0\n", 1) ||
+        check("expr zero", expr_zero, NULL, 1, "0\n", 1) ||
+        check("expr non-integer", expr_non_integer, NULL, 2, NULL, 0) ||
+        check("expr zero divide", expr_zero_divide, NULL, 2, NULL, 0) ||
+        check("split -l", split_lines, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_split_l_aa", "a\n") ||
+        !file_equals("/tmp/coreutils_split_l_ab", "b\n") ||
+        !file_equals("/tmp/coreutils_split_l_ac", "c\n") ||
+        is_file("/tmp/coreutils_split_l_ad") ||
+        check("split -b", split_bytes, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_split_b_aa", "ab") ||
+        !file_equals("/tmp/coreutils_split_b_ab", "cd") ||
+        !file_equals("/tmp/coreutils_split_b_ac", "ef") ||
+        check("split -n", split_chunks, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_split_n_aa", "a\n") ||
+        !file_equals("/tmp/coreutils_split_n_ab", "b\n") ||
+        !file_equals("/tmp/coreutils_split_n_ac", "c\n") ||
+        check("split -d", split_numeric, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_split_d_00", "a\n") ||
+        !file_equals("/tmp/coreutils_split_d_01", "b\n") ||
+        !file_equals("/tmp/coreutils_split_d_02", "c\n") ||
+        check("split suffix", split_suffix, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_split_s_aa.txt", "a\n") ||
+        !file_equals("/tmp/coreutils_split_s_ab.txt", "b\n") ||
+        !file_equals("/tmp/coreutils_split_s_ac.txt", "c\n") ||
+        check("split default", split_default, NULL, 0, NULL, 0) ||
+        !file_equals("/tmp/coreutils_split_a_aa", "a\nb\nc\n") ||
+        is_file("/tmp/coreutils_split_a_ab");
+
+    static const char* const scratch[] = {
+        "/tmp/coreutils_split_input",    "/tmp/coreutils_split_bytes",
+        "/tmp/coreutils_split_l_aa",     "/tmp/coreutils_split_l_ab",
+        "/tmp/coreutils_split_l_ac",     "/tmp/coreutils_split_l_ad",
+        "/tmp/coreutils_split_b_aa",     "/tmp/coreutils_split_b_ab",
+        "/tmp/coreutils_split_b_ac",     "/tmp/coreutils_split_n_aa",
+        "/tmp/coreutils_split_n_ab",     "/tmp/coreutils_split_n_ac",
+        "/tmp/coreutils_split_d_00",     "/tmp/coreutils_split_d_01",
+        "/tmp/coreutils_split_d_02",     "/tmp/coreutils_split_s_aa.txt",
+        "/tmp/coreutils_split_s_ab.txt", "/tmp/coreutils_split_s_ac.txt",
+        "/tmp/coreutils_split_a_aa",     "/tmp/coreutils_split_a_ab",
+        "/tmp/coreutils_paste_1",        "/tmp/coreutils_paste_2",
+        "/tmp/coreutils_comm_1",         "/tmp/coreutils_comm_2",
+        "/tmp/coreutils_join_1",         "/tmp/coreutils_join_2",
+        "/tmp/coreutils_join_colon_1",   "/tmp/coreutils_join_colon_2",
+    };
+
+    for (size_t index = 0; index < sizeof scratch / sizeof scratch[0]; ++index) {
+        (void) unlink(scratch[index]);
+    }
+
+    return status;
+}
+
 int main(void) {
     /* Mount policy belongs to the image, and this test binary is the image's
      * init: bring up /tmp before anything writes there.  An older kernel may
@@ -2523,6 +2766,9 @@ int main(void) {
 
     if (chdir("/bin") != 0)
         return fail("runner chdir");
+
+    if (batch_b_checks() != 0)
+        return 1;
 
     if (fork_cow_checks() != 0)
         return 1;
