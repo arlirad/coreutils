@@ -7,9 +7,10 @@ Astia libc, and keeps its behavior small enough to test on the real kernel.
 Currently built:
 
 `basename` `cat` `chmod` `clear` `cp` `cut` `dd` `df` `dirname` `du` `echo` `env`
-`false` `find` `grep` `head` `id` `ln` `login` `ls` `mkdir` `mv` `nohup` `poweroff`
-`ps` `pwd` `readlink` `reboot` `rm` `sort` `stat` `tail` `tee` `touch` `true`
-`uname` `whoami` `wc`
+`factor` `false` `find` `grep` `head` `id` `ln` `login` `ls` `mkdir` `mktemp` `mv`
+`nohup` `poweroff` `printenv` `ps` `pwd` `readlink` `reboot` `rm` `sleep` `sort`
+`stat` `tail` `tee` `timeout` `touch` `truncate` `tty` `uname` `users` `who`
+`whoami` `wc` `yes`
 
 Build them with:
 
@@ -41,6 +42,18 @@ updates the native modification timestamp through the Astia VFS/libc ABI. `-c` s
 creation and `-m` selects that supported modification-time update; the current
 timestamp ABI has no access-time or explicit-time operation, so requests using
 `-a` are rejected rather than faked.
+
+`sleep` and `timeout` accept fractional durations with `s`, `m`, `h` and `d`
+suffixes; `timeout` sends `TERM` by default (`-s`, `-k`, `--preserve-status` and
+`--foreground` are supported) and reports the usual 124/125/126/127 statuses.
+`mktemp` fills a template's trailing `X`s for files (`-u`, `-q`) or directories
+(`-d`), honouring `-p`, `-t` and `--suffix`; `truncate` implements `-s`, `-r`,
+`-c` and `-o` with GNU size suffixes, and `printenv` prints one or all
+environment variables (`-0` for NUL terminators). `factor` handles unsigned
+64-bit numbers with Miller-Rabin and Pollard's rho. Astia keeps no utmp/wtmp
+database, so `who` and `users` report the kernel process snapshot instead: one
+entry per account and controlling terminal (with `who am i` selecting the
+caller's own session).
 
 `cp -r`, `rm -r`, and the native `find PATH...` traversal use the directory API.
 `ln` and `readlink` use the native symbolic-link ABI.
