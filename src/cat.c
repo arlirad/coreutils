@@ -159,6 +159,15 @@ static void process_byte(cat_output* output, cat_state* state, const cat_options
     output_quoted(output, value, options);
 }
 
+/* Report a failed cat step with the reason, not just the file name. */
+static int cat_error(const char* name) {
+    char detail[320];
+
+    snprintf(detail, sizeof detail, "%s: %s", name, strerror(errno));
+
+    return cu_error("cat", detail);
+}
+
 static int cat_fd(int fd, const char* name, cat_output* output, cat_state* state,
                   const cat_options* options) {
     char buffer[4096];
@@ -167,7 +176,7 @@ static int cat_fd(int fd, const char* name, cat_output* output, cat_state* state
     for (;;) {
         long count = cu_read_retry(fd, buffer, sizeof buffer);
         if (count < 0) {
-            status |= cu_error("cat", name);
+            status |= cat_error(name);
 
             break;
         }
@@ -308,7 +317,7 @@ int main(int argc, char** argv) {
 
             int fd = open(path, O_RDONLY);
             if (fd < 0) {
-                status |= cu_error("cat", path);
+                status |= cat_error(path);
 
                 continue;
             }
