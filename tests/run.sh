@@ -616,6 +616,91 @@ $clang -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
     "$out/host/readlink_target_readlink.o" "$out/host/io_readlink.o" "$out/host/libastiautils.a" -o "$out/host/readlink_target_test"
 "$out/host/readlink_target_test"
 
+# realpath canonicalizes like readlink -f by default, and shares the resolver
+# with readlink: -e requires every component, -m none, -L resolves ".."
+# lexically, -s never expands symlinks, and --relative-to rebases the result.
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/realpath.c" "$out/host/libastiautils.a" -o "$out/host/realpath"
+realpath_root="$out/host/realpath_root"
+rm -rf "$realpath_root"
+mkdir -p "$realpath_root/exist/sub"
+ln -s exist "$realpath_root/link"
+ln -s exist/sub "$realpath_root/deep"
+: >"$realpath_root/plain"
+realpath_root=$(cd "$realpath_root" && pwd -P)
+"$out/host/realpath" "$realpath_root/exist/sub" >"$out/host/realpath_simple.out"
+printf '%s/exist/sub\n' "$realpath_root" >"$out/host/realpath_simple.expected"
+cmp "$out/host/realpath_simple.expected" "$out/host/realpath_simple.out"
+# The default mode allows only the last component to be missing.
+"$out/host/realpath" "$realpath_root/missing" >"$out/host/realpath_missing.out"
+printf '%s/missing\n' "$realpath_root" >"$out/host/realpath_missing.expected"
+cmp "$out/host/realpath_missing.expected" "$out/host/realpath_missing.out"
+status=0
+"$out/host/realpath" "$realpath_root/missing/child" 2>/dev/null || status=$?
+test "$status" -eq 1
+status=0
+"$out/host/realpath" -e "$realpath_root/missing" 2>/dev/null || status=$?
+test "$status" -eq 1
+( cd "$realpath_root" && "$out/host/realpath" -m a/../b/./c/ ) >"$out/host/realpath_missing_mode.out"
+printf '%s/b/c\n' "$realpath_root" >"$out/host/realpath_missing_mode.expected"
+cmp "$out/host/realpath_missing_mode.expected" "$out/host/realpath_missing_mode.out"
+# -L applies ".." before following the symlink; -P follows it first.
+( cd "$realpath_root" && "$out/host/realpath" -L deep/.. ) >"$out/host/realpath_logical.out"
+printf '%s\n' "$realpath_root" >"$out/host/realpath_logical.expected"
+cmp "$out/host/realpath_logical.expected" "$out/host/realpath_logical.out"
+( cd "$realpath_root" && "$out/host/realpath" -P deep/.. ) >"$out/host/realpath_physical.out"
+printf '%s/exist\n' "$realpath_root" >"$out/host/realpath_physical.expected"
+cmp "$out/host/realpath_physical.expected" "$out/host/realpath_physical.out"
+( cd "$realpath_root" && "$out/host/realpath" -s link/../link ) >"$out/host/realpath_strip.out"
+printf '%s/link\n' "$realpath_root" >"$out/host/realpath_strip.expected"
+cmp "$out/host/realpath_strip.expected" "$out/host/realpath_strip.out"
+"$out/host/realpath" --relative-to="$realpath_root/exist" "$realpath_root/exist/sub" \
+    >"$out/host/realpath_relative.out"
+printf 'sub\n' >"$out/host/realpath_relative.expected"
+cmp "$out/host/realpath_relative.expected" "$out/host/realpath_relative.out"
+"$out/host/realpath" --relative-base="$realpath_root/exist" "$realpath_root/exist/sub" \
+    >"$out/host/realpath_base.out"
+printf 'sub\n' >"$out/host/realpath_base.expected"
+cmp "$out/host/realpath_base.expected" "$out/host/realpath_base.out"
+status=0
+"$out/host/realpath" "$realpath_root/plain/" 2>/dev/null || status=$?
+test "$status" -eq 1
+
+# install copies and sets the mode (default 0755), creates directory trees
+# with -d/-D, preserves timestamps with -p, and refuses to overwrite a
+# directory with -T.
+$clang -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+    -D_POSIX_C_SOURCE=200809L -I "$root/utils/coreutils/src" -I "$root/utils/astiautils/include" \
+    "$root/utils/coreutils/src/install.c" "$out/host/libastiautils.a" -o "$out/host/install"
+install_root="$out/host/install_root"
+rm -rf "$install_root"
+mkdir -p "$install_root/directory"
+printf 'payload\n' >"$install_root/source"
+chmod 0640 "$install_root/source"
+"$out/host/install" -m 0640 "$install_root/source" "$install_root/copied"
+cmp "$install_root/source" "$install_root/copied"
+test "$(stat -c %a "$install_root/copied")" = 640
+"$out/host/install" "$install_root/source" "$install_root/default"
+test "$(stat -c %a "$install_root/default")" = 755
+"$out/host/install" "$install_root/source" "$install_root/directory"
+cmp "$install_root/source" "$install_root/directory/source"
+"$out/host/install" -d -m 0700 "$install_root/parents/a/b"
+test -d "$install_root/parents/a/b"
+test "$(stat -c %a "$install_root/parents/a/b")" = 700
+"$out/host/install" -D "$install_root/source" "$install_root/leading/x/y/z"
+cmp "$install_root/source" "$install_root/leading/x/y/z"
+touch -d '2001-02-03 04:05:06' "$install_root/source"
+"$out/host/install" -p "$install_root/source" "$install_root/preserved"
+test "$(stat -c %Y "$install_root/preserved")" = "$(stat -c %Y "$install_root/source")"
+status=0
+"$out/host/install" -T "$install_root/source" "$install_root/directory" 2>/dev/null || status=$?
+test "$status" -eq 1
+status=0
+"$out/host/install" "$install_root/source" "$install_root/source" "$install_root/default" \
+    2>/dev/null || status=$?
+test "$status" -eq 1
+
 # ls hides dot entries by default; -a adds . and .., -A adds dotfiles only.
 hidden_dir="$out/host/ls_hidden"
 mkdir -p "$hidden_dir"

@@ -1,5 +1,5 @@
+#include "canonical.h"
 #include "common.h"
-#include <sys/stat.h>
 
 #include <getopt.h>
 #include <limits.h>
@@ -9,14 +9,6 @@
 
 #define READLINK_INITIAL_CAPACITY ((size_t) PATH_MAX)
 #define READLINK_MAX_CAPACITY ((size_t) 4 * PATH_MAX)
-#define READLINK_WORK_CAPACITY ((size_t) 4 * PATH_MAX)
-
-enum {
-    CANONICALIZE_EXISTING = 0, /* -e: every component must exist */
-    CANONICALIZE_LAST     = 1, /* -f: all but the last must exist */
-    CANONICALIZE_MISSING  = 2, /* -m: no requirement */
-};
-
 static int read_target(const char* path, char** target, size_t* length) {
     size_t capacity = READLINK_INITIAL_CAPACITY;
 
@@ -67,160 +59,6 @@ fail:
     errno = failure;
 
     return -1;
-}
-
-/* Lexical + symlink resolution of an absolute or relative PATH.  MODE is one
- * of the CANONICALIZE_* values; -f only requires the components before the
- * last one to exist and -m requires none. */
-static int canonicalize(const char* path, int mode, char* output, size_t capacity) {
-    char work[READLINK_WORK_CAPACITY];
-    char resolved[READLINK_WORK_CAPACITY];
-
-    if (path[0] == '/') {
-        snprintf(work, sizeof work, "%s", path);
-    }
-    else {
-        char cwd[PATH_MAX];
-
-        if (getcwd(cwd, sizeof cwd) == NULL)
-            return -1;
-
-        snprintf(work, sizeof work, "%s/%s", cwd, path);
-    }
-
-    size_t resolved_length = 0;
-    int    links           = 0;
-
-    const char* cursor = work;
-
-    while (*cursor != '\0') {
-        while (*cursor == '/') {
-            ++cursor;
-        }
-
-        const char* component = cursor;
-
-        while (*cursor != '\0' && *cursor != '/') {
-            ++cursor;
-        }
-
-        const size_t length = (size_t) (cursor - component);
-        if (length == 0)
-            continue;
-
-        if (length == 1 && component[0] == '.')
-            continue;
-
-        if (length == 2 && component[0] == '.' && component[1] == '.') {
-            while (resolved_length > 0 && resolved[resolved_length - 1] != '/') {
-                --resolved_length;
-            }
-
-            if (resolved_length > 0)
-                --resolved_length;
-
-            continue;
-        }
-
-        char candidate[READLINK_WORK_CAPACITY];
-
-        if (resolved_length + length + 2 > sizeof candidate) {
-            errno = ENAMETOOLONG;
-
-            return -1;
-        }
-
-        memcpy(candidate, resolved, resolved_length);
-
-        size_t used = resolved_length;
-
-        candidate[used++] = '/';
-
-        memcpy(candidate + used, component, length);
-
-        candidate[used + length] = '\0';
-
-        struct stat info;
-
-        if (lstat(candidate, &info) == 0 && S_ISLNK(info.st_mode)) {
-            if (++links > 40) {
-                errno = ELOOP;
-
-                return -1;
-            }
-
-            char target[PATH_MAX];
-
-            long got = readlink(candidate, target, sizeof target - 1);
-
-            if (got < 0)
-                return -1;
-
-            target[got] = '\0';
-
-            char spliced[READLINK_WORK_CAPACITY];
-
-            if (snprintf(spliced, sizeof spliced, "%s%s", target, cursor) >=
-                (int) sizeof spliced) {
-                errno = ENAMETOOLONG;
-
-                return -1;
-            }
-
-            if (target[0] == '/')
-                resolved_length = 0;
-
-            memcpy(work, spliced, strlen(spliced) + 1);
-
-            cursor = work;
-
-            continue;
-        }
-
-        if (lstat(candidate, &info) < 0) {
-            const char* rest = cursor;
-
-            while (*rest == '/') {
-                ++rest;
-            }
-
-            const int last = *rest == '\0';
-
-            if (!(mode == CANONICALIZE_MISSING || (mode == CANONICALIZE_LAST && last))) {
-                if (errno == 0)
-                    errno = ENOENT;
-
-                return -1;
-            }
-        }
-
-        if (resolved_length + length + 1 >= sizeof resolved) {
-            errno = ENAMETOOLONG;
-
-            return -1;
-        }
-
-        resolved[resolved_length++] = '/';
-
-        memcpy(resolved + resolved_length, component, length);
-
-        resolved_length += length;
-    }
-
-    if (resolved_length == 0)
-        resolved[resolved_length++] = '/';
-
-    resolved[resolved_length] = '\0';
-
-    if (strlen(resolved) + 1 > capacity) {
-        errno = ENAMETOOLONG;
-
-        return -1;
-    }
-
-    memcpy(output, resolved, resolved_length + 1);
-
-    return 0;
 }
 
 static int print_help(void) {
@@ -275,15 +113,15 @@ int main(int argc, char** argv) {
     while ((option = getopt_long(argc, argv, "femnsvzh", long_options, NULL)) != -1) {
         switch (option) {
         case 'f':
-            canonical_mode = CANONICALIZE_LAST;
+            canonical_mode = CU_CANONICALIZE_LAST;
 
             break;
         case 'e':
-            canonical_mode = CANONICALIZE_EXISTING;
+            canonical_mode = CU_CANONICALIZE_EXISTING;
 
             break;
         case 'm':
-            canonical_mode = CANONICALIZE_MISSING;
+            canonical_mode = CU_CANONICALIZE_MISSING;
 
             break;
         case 'n':
@@ -322,13 +160,13 @@ int main(int argc, char** argv) {
         char* target = NULL;
 
         size_t length = 0;
-        char   canonical[READLINK_WORK_CAPACITY];
+        char   canonical[CU_CANONICAL_CAPACITY];
 
         int failure;
 
         if (canonical_mode >= 0) {
-            if (canonicalize(argv[index], canonical_mode, canonical, sizeof canonical) !=
-                0) {
+            if (cu_canonicalize(argv[index], canonical_mode, canonical,
+                                sizeof canonical) != 0) {
                 failure = errno != 0 ? errno : EIO;
             }
             else {
