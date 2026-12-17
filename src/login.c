@@ -14,6 +14,39 @@
 #include <termios.h>
 #include <unistd.h>
 
+/* Read one line without its terminator.  Unlike read_name this accepts an
+ * empty line and any byte: it serves answers such as a password. */
+static int read_line(char* line, unsigned long size) {
+    if (size == 0)
+        return -1;
+
+    unsigned long length = 0;
+
+    for (;;) {
+        char byte;
+        long got = read(0, &byte, 1);
+
+        if (got < 0) {
+            if (errno == EINTR)
+                continue;
+
+            return -1;
+        }
+
+        if (got == 0 || byte == '\n' || byte == '\r')
+            break;
+
+        if (length + 1 >= size)
+            return -1;
+
+        line[length++] = byte;
+    }
+
+    line[length] = '\0';
+
+    return 0;
+}
+
 static int read_name(char* name, unsigned long size) {
     if (size == 0)
         return -1;
@@ -60,7 +93,7 @@ static int read_secret(char* answer, unsigned long size) {
         echo_hidden = tcsetattr(0, TCSAFLUSH, &hidden) == 0;
     }
 
-    int result = read_name(answer, size);
+    int result = read_line(answer, size);
 
     if (echo_hidden) {
         tcsetattr(0, TCSAFLUSH, &original);

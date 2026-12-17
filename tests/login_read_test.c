@@ -91,6 +91,27 @@ static int check_name(const char* label, const char* script, int interrupt,
     return 0;
 }
 
+static int check_line(const char* label, const char* script, unsigned long size,
+                      int expected_status, const char* expected_line) {
+    char line[64];
+
+    input             = script;
+    input_offset      = 0;
+    interrupt_pending = 0;
+
+    int status = read_line(line, size);
+
+    if (status != expected_status ||
+        (expected_line != NULL && strcmp(line, expected_line) != 0)) {
+        printf("login line test failed: %s (status=%d line=[%s])\n", label, status,
+               status == 0 ? line : "");
+
+        return 1;
+    }
+
+    return 0;
+}
+
 static int check_session(const char* label, int setsid_status, pid_t group,
                          int tcsetpgrp_status, enum login_session_result expected,
                          int expected_calls) {
@@ -122,7 +143,11 @@ int main(void) {
         check_name("empty input", "", 0, 64, -1, NULL) ||
         check_name("empty line", "\n", 0, 64, -1, NULL) ||
         check_name("colon rejected", "a:b\n", 0, 64, -1, NULL) ||
-        check_name("bounded buffer", "abcdefghijklmnop\n", 0, 8, -1, NULL))
+        check_name("bounded buffer", "abcdefghijklmnop\n", 0, 8, -1, NULL) ||
+        check_line("empty answer", "\n", 64, 0, "") ||
+        check_line("colon kept", "a:b\n", 64, 0, "a:b") ||
+        check_line("eof without newline", "secret", 64, 0, "secret") ||
+        check_line("bounded answer", "abcdefghijklmnop\n", 8, -1, NULL))
         return 1;
 
     if (check_session("session established", 0, 42, 0, LOGIN_SESSION_OK, 1) ||
