@@ -67,10 +67,22 @@ static int read_name(char* name, unsigned long size) {
         if (got == 0 || byte == '\n' || byte == '\r')
             break;
 
+        /* Terminal line editing can leave escape sequences or pasted
+         * control bytes in the stream: accept printable input only. */
+        if (((unsigned char) byte < 0x20 && byte != '\t') || byte == 0x7f)
+            return -1;
+
+        if (length == 0 && (byte == ' ' || byte == '\t'))
+            continue;
+
         if (length + 1 >= size)
             return -1;
 
         name[length++] = byte;
+    }
+
+    while (length > 0 && (name[length - 1] == ' ' || name[length - 1] == '\t')) {
+        --length;
     }
 
     name[length] = '\0';

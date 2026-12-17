@@ -143,6 +143,10 @@ int main(void) {
         check_name("empty input", "", 0, 64, -1, NULL) ||
         check_name("empty line", "\n", 0, 64, -1, NULL) ||
         check_name("colon rejected", "a:b\n", 0, 64, -1, NULL) ||
+        check_name("leading blanks trimmed", "  \troot\n", 0, 64, 0, "root") ||
+        check_name("trailing blanks trimmed", "root \t\n", 0, 64, 0, "root") ||
+        check_name("escape rejected", "ro\x1bot\n", 0, 64, -1, NULL) ||
+        check_name("delete rejected", "ro\x7ft\n", 0, 64, -1, NULL) ||
         check_name("bounded buffer", "abcdefghijklmnop\n", 0, 8, -1, NULL) ||
         check_line("empty answer", "\n", 64, 0, "") ||
         check_line("colon kept", "a:b\n", 64, 0, "a:b") ||
