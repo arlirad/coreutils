@@ -1,3 +1,5 @@
+#include "check.h"
+
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -17,14 +19,6 @@ static char          captured_stdout[CAPTURE_MAX + 1];
 static char          captured_stderr[CAPTURE_MAX + 1];
 static size_t        captured_stdout_length;
 static size_t        captured_stderr_length;
-
-#define CHECK(condition)                                                \
-    do {                                                                \
-        if (!(condition)) {                                             \
-            printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); \
-            ++failures;                                                 \
-        }                                                               \
-    } while (0)
 
 int cu_readlink_main(int argc, char** argv);
 
